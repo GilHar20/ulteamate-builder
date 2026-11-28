@@ -140,10 +140,12 @@ class UTMBUILDER_UL_element_list(bpy.types.UIList):
         
         if item.is_empty:
             text = str(item.ID) + "Empty Element"
+            icon = 'KEY_EMPTY1'
         else:
             obj_name = item.object.name if item.object else "(none)"
             text = obj_name
-        row.label(text = text, icon = 'OBJECT_DATA')
+            icon = 'OBJECT_DATA'
+        row.label(text = text, icon = icon)
 
         elements_settings = row.operator("utmbuilder.element_settings", text = "", icon = 'PREFERENCES', emboss = False)
         elements_settings.element_type = item.element_type
@@ -293,7 +295,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         deselect_main.mode = 'DESELECT'
         deselect_main.element_type = "main_elements"
 
-        elements_settings = select_column.operator("utmbuilder.element_settings", text = "Batch Segment Settings")
+        elements_settings = select_column.operator("utmbuilder.element_settings", text = "Batch Elements Settings")
         elements_settings.element_type = element_type
         elements_settings.element_index = elements_group.active_element_index
         elements_settings.mode = 'BATCH'
@@ -426,7 +428,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         deselect_segments = select_row.operator('utmbuilder.select_curves', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
         deselect_segments.mode = 'DESELECT'
 
-        curve_settings = select_column.operator("utmbuilder.curve_settings", text = "Batch Segment Settings")
+        curve_settings = select_column.operator("utmbuilder.curve_settings", text = "Batch Curves Settings")
         curve_settings.curve_index = active_floor.active_curve_index
         curve_settings.mode = 'BATCH'
 
@@ -470,7 +472,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         deselect_segments = select_row.operator('utmbuilder.select_segments', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
         deselect_segments.mode = 'DESELECT'
 
-        segment_settings = select_column.operator("utmbuilder.segment_settings", text = "Batch Segment Settings")
+        segment_settings = select_column.operator("utmbuilder.segment_settings", text = "Batch Segments Settings")
         segment_settings.segment_index = active_curve.active_segment_index
         segment_settings.mode = 'BATCH'
 

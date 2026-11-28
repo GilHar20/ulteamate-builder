@@ -145,7 +145,7 @@ class UTMBUILDER_OT_remove_floor(bpy.types.Operator):
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return
+            return {"FINISHED"}
         _, building = resolved
 
         floors = building.floors
@@ -563,7 +563,7 @@ class UTMBUILDER_OT_floor_settings(bpy.types.Operator):
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return
+            return {"FINISHED"}
         _, building = resolved
 
         floor = building.floors[self.index]
@@ -1032,7 +1032,7 @@ class UTMBUILDER_OT_curve_settings(bpy.types.Operator):
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return 
+            return {"FINISHED"}
         _, building = resolved
 
         floor = building.floors[building.active_floor_index]
@@ -1045,6 +1045,9 @@ class UTMBUILDER_OT_curve_settings(bpy.types.Operator):
             return context.window_manager.invoke_props_dialog(self, title = title)
 
         selected_curves = [curve for curve in curves if curve.is_selected]
+        if len(selected_curves) == 0:
+            self.report({"INFO"}, "No selected curves")
+            return {"FINISHED"}
         curve = selected_curves.pop(0)
         CURVE_ATTRIBUTES_SOCKETS = tuple(k for k in gn_sockets.CURVE_ATTRIBUTES_SOCKETS
                                    if k not in ("floor_visibility", "array", "maximum_height", "ID"))
@@ -1272,7 +1275,7 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return 
+            return {"FINISHED"}
         _, building = resolved
 
         floor = building.floors[building.active_floor_index]
@@ -1286,6 +1289,9 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return context.window_manager.invoke_props_dialog(self, title = title)
 
         selected_segments = [seg for seg in segments if seg.is_selected]
+        if len(selected_segments) == 0:
+            self.report({"INFO"}, "No selected segments")
+            return {"FINISHED"}
         segment = selected_segments.pop(0)
         SEGMENT_SOCKETS = tuple(k for k in gn_sockets.SEGMENT_SOCKETS if k != "segment_index")
         self._before = {name: getattr(segment, name) for name in SEGMENT_SOCKETS}
@@ -1668,7 +1674,7 @@ class UTMBUILDER_OT_replace_element_object(bpy.types.Operator):
     def draw(self, context):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return
+            return 
         _, building = resolved
 
         floor = building.floors[building.active_floor_index]
@@ -1773,7 +1779,7 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return 
+            return {"FINISHED"}
         _, building = resolved
 
         floor = building.floors[building.active_floor_index]
@@ -1788,6 +1794,9 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
             return context.window_manager.invoke_props_dialog(self, title = title)
 
         selected_segments = [element for element in elements if element.is_selected]
+        if len(selected_segments) == 0:
+            self.report({"INFO"}, "No selected elements")
+            return {"FINISHED"}
         element = selected_segments.pop(0)
         CURVE_ELEMENTS_SOCKETS = tuple(k for k in gn_sockets.CURVE_ELEMENTS_SOCKETS
                                        if k not in ("object", "element_type"))
