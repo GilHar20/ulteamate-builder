@@ -3,6 +3,7 @@ from .. import icons
 from .. utilities import resolve_building_object as resolve
 from .. utilities.preferences import UTMBUILDER_Preferences
 from .. utilities import asset_library_setup as asset_library
+from .. viewportgui.operators import UTMBUILDER_OT_viewport_panel
 
 
 
@@ -32,7 +33,6 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
 
             select_curve = op_row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
             select_curve.floor_index = index
-            select_curve.curve_index = -1
             visibility_icon = 'HIDE_OFF' if item.floor_visibility else 'HIDE_ON'
             op_row.prop(item, "floor_visibility", text = "", icon = visibility_icon, emboss = False)
             return
@@ -51,7 +51,6 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
             floor_settings.index = index
             select_curve = op_row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
             select_curve.floor_index = index
-            select_curve.curve_index = -1
             visibility_icon = 'HIDE_OFF' if item.floor_visibility else 'HIDE_ON'
             op_row.prop(item, "floor_visibility", text = "", icon = visibility_icon, emboss = False)
             return
@@ -63,7 +62,6 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
             floor_settings.index = index
             select_curve = op_row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
             select_curve.floor_index = index
-            select_curve.curve_index = -1
             visibility_icon = 'HIDE_OFF' if item.floor_visibility else 'HIDE_ON'
             op_row.prop(item, "floor_visibility", text = "", icon = visibility_icon, emboss = False)
 
@@ -84,6 +82,21 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
 
 
 class UTMBUILDER_UL_curve_list(bpy.types.UIList):
+    def filter_items(self, context, data, propname):
+        curves = getattr(data, propname)
+        flt_flags = [self.bitflag_filter_item] * len(curves)
+
+        def sort_key(index):
+            curve = curves[index]
+            if curve.curve_object is None:
+                return (True, 0.0)
+            top = round(curve.curve_object.location[2] + curve.height, 2)
+            return (False, top)
+
+        flt_neworder = sorted(range(len(curves)), key = sort_key)
+        flt_neworder.reverse()
+        return flt_flags, flt_neworder
+
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         row = layout.row(align = True)
         icon = 'CHECKBOX_HLT' if item.is_selected else 'CHECKBOX_DEHLT'
@@ -91,15 +104,20 @@ class UTMBUILDER_UL_curve_list(bpy.types.UIList):
         curve_name = item.curve_object.name if item.curve_object else "(none)"
         row.label(text = curve_name, icon = 'CURVE_DATA')
 
+        reaching_row = row.row()
+        reaching_row.alignment = 'RIGHT'
+        reaching_height = "  " + str(round(item.curve_object.location[2] + item.height, 2)) + "  "
+        reaching_row.label(text = reaching_height)
+
         curve_settings = row.operator("utmbuilder.curve_settings", text = "", icon = 'PREFERENCES', emboss = False)
-        curve_settings.curve_ID = index
+        curve_settings.curve_index = index
+        curve_settings.mode = 'SINGLE'
 
-        select_curve = row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
-        select_curve.floor_index = data.ID
-        select_curve.curve_index = index
+        #select_curve = row.operator("utmbuilder.select_curve_object", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
+        #select_curve.curve_index = index
 
-        replace_curve = row.operator("utmbuilder.replace_curve_object", text = "", icon = 'DECORATE_OVERRIDE', emboss = False)
-        replace_curve.index = index
+        #replace_curve = row.operator("utmbuilder.replace_curve_object", text = "", icon = 'DECORATE_OVERRIDE', emboss = False)
+        #replace_curve.index = index
 
 
 class UTMBUILDER_UL_segment_list(bpy.types.UIList):
@@ -122,14 +140,17 @@ class UTMBUILDER_UL_element_list(bpy.types.UIList):
         
         if item.is_empty:
             text = str(item.ID) + "Empty Element"
+            icon = 'KEY_EMPTY1'
         else:
             obj_name = item.object.name if item.object else "(none)"
             text = obj_name
-        row.label(text = text, icon = 'OBJECT_DATA')
+            icon = 'OBJECT_DATA'
+        row.label(text = text, icon = icon)
 
-        settings = row.operator("utmbuilder.elements_settings", text = "", icon = 'PREFERENCES', emboss = False)
-        settings.element_type = item.element_type
-        settings.element_ID = index
+        elements_settings = row.operator("utmbuilder.element_settings", text = "", icon = 'PREFERENCES', emboss = False)
+        elements_settings.element_type = item.element_type
+        elements_settings.element_index = index
+        elements_settings.mode = 'SINGLE'
 
         select_object = row.operator("utmbuilder.select_element_object", text = "", icon = "RESTRICT_SELECT_OFF", emboss = False)
         select_object.element_type = item.element_type
@@ -235,14 +256,14 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         else:
             return True
 
-    def draw_collect_objects(self, layout, element_type, elements_colletion):
+    def draw_collect_objects(self, layout, element_type, elements_group):
         objects_row = layout.row(align = True)
         objects_row.template_list(
             "UTMBUILDER_UL_element_list",
             "UTMBUILDER_elements_list",
-            elements_colletion,
+            elements_group,
             "objects",
-            elements_colletion,
+            elements_group,
             "active_element_index",
             rows = 4
         )
@@ -265,6 +286,20 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         move_up.element_type = element_type
         move_up.up_down = True
 
+        select_column = layout.column(align = True)
+        select_row = select_column.row(align = True)
+        select_main = select_row.operator('utmbuilder.select_elements', text = "Select All", icon = 'CHECKBOX_HLT')
+        select_main.mode = 'SELECT'
+        select_main.element_type = "main_elements"
+        deselect_main = select_row.operator('utmbuilder.select_elements', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
+        deselect_main.mode = 'DESELECT'
+        deselect_main.element_type = "main_elements"
+
+        elements_settings = select_column.operator("utmbuilder.element_settings", text = "Batch Elements Settings")
+        elements_settings.element_type = element_type
+        elements_settings.element_index = elements_group.active_element_index
+        elements_settings.mode = 'BATCH'
+
     def draw(self, context):
         layout = self.layout
         resolved = resolve._resolve_building_object(context)
@@ -281,7 +316,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         refresh_row = floors_label_row.row(align = True)
         refresh_row.alignment = 'RIGHT'
         refresh_row.operator("utmbuilder.evaluate_building", text = "Refresh", icon = 'FILE_REFRESH')
-        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME')
+        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME', depress = UTMBUILDER_OT_viewport_panel.is_running())
 
         floors_column = floors_box.column()
         floors_row = floors_column.row(align = True)
@@ -361,7 +396,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         refresh_row = curves_label_row.row(align = True)
         refresh_row.alignment = 'RIGHT'
         refresh_row.operator("utmbuilder.evaluate_building", text = "Refresh", icon = 'FILE_REFRESH')
-        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME')
+        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME', depress = UTMBUILDER_OT_viewport_panel.is_running())
 
         curves_column.separator(factor = 1.0)
         curves_row = curves_column.row(align = True)
@@ -386,11 +421,16 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_addremove.operator("utmbuilder.add_curve_object", text = "", icon = "ADD")
         curve_addremove.operator("utmbuilder.remove_curve_object", text = "", icon = "REMOVE")
 
-        select_row = curves_box.row()
+        select_column = curves_box.column(align = True)
+        select_row = select_column.row(align = True)
         select_segments = select_row.operator('utmbuilder.select_curves', text = "Select All", icon = 'CHECKBOX_HLT')
         select_segments.mode = 'SELECT'
         deselect_segments = select_row.operator('utmbuilder.select_curves', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
         deselect_segments.mode = 'DESELECT'
+
+        curve_settings = select_column.operator("utmbuilder.curve_settings", text = "Batch Curves Settings")
+        curve_settings.curve_index = active_floor.active_curve_index
+        curve_settings.mode = 'BATCH'
 
         if len(active_floor.curves) <= 0:
             curves_column.label(text = "No curves added", icon = 'INFO')
@@ -408,7 +448,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
         segments_label_row = segments_box.row()
         segments_label_row.scale_y = 1.5
-        segments_box.label(text = "Segments :", icon = 'DISCLOSURE_TRI_RIGHT')
+        segments_box.label(text = "Segments: ", icon = 'DISCLOSURE_TRI_RIGHT')
 
         segments_list = segments_box.box()
         segments_row = segments_list.row(align = True)
@@ -422,13 +462,20 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
                 seg_row = grid.row(align = True)
                 seg_row.prop(segment, "is_selected", text = "", icon = icon)
                 segment_settings = seg_row.operator("utmbuilder.segment_settings", text = str(segment.ID), depress = segment.is_selected)
-                segment_settings.segment_ID = segment.ID
+                segment_settings.segment_index = segment.ID
+                segment_settings.mode = 'SINGLE'
 
-        select_row = segments_list.row()
+        select_column = segments_list.column(align = True)
+        select_row = select_column.row(align = True)
         select_segments = select_row.operator('utmbuilder.select_segments', text = "Select All", icon = 'CHECKBOX_HLT')
         select_segments.mode = 'SELECT'
         deselect_segments = select_row.operator('utmbuilder.select_segments', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
         deselect_segments.mode = 'DESELECT'
+
+        segment_settings = select_column.operator("utmbuilder.segment_settings", text = "Batch Segments Settings")
+        segment_settings.segment_index = active_curve.active_segment_index
+        segment_settings.mode = 'BATCH'
+
 
         # Elements
         main_elements = active_curve.main_elements
@@ -442,18 +489,10 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         refresh_row = elements_label_row.row(align = True)
         refresh_row.alignment = 'RIGHT'
         refresh_row.operator("utmbuilder.evaluate_building", text = "Refresh", icon = 'FILE_REFRESH')
-        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME')
+        refresh_row.operator("utmbuilder.viewport_panel", text = "Live Edit", icon = 'MOD_TIME', depress = UTMBUILDER_OT_viewport_panel.is_running())
 
         main_elements_column = elements_box.column()
         self.draw_collect_objects(main_elements_column, "main_elements", main_elements)
-
-        select_row = elements_box.row()
-        select_main = select_row.operator('utmbuilder.select_elements', text = "Select All", icon = 'CHECKBOX_HLT')
-        select_main.mode = 'SELECT'
-        select_main.element_type = "main_elements"
-        deselect_main = select_row.operator('utmbuilder.select_elements', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
-        deselect_main.mode = 'DESELECT'
-        deselect_main.element_type = "main_elements"
 
 
         # Corner Elements Settings:
@@ -465,15 +504,6 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         corner_elements_column = elements_box.column()
         self.draw_collect_objects(corner_elements_column, "corner_elements", corner_elements)
             
-        select_row = elements_box.row()
-        select_corners = select_row.operator('utmbuilder.select_elements', text = "Select All", icon = 'CHECKBOX_HLT')
-        select_corners.mode = 'SELECT'
-        select_corners.element_type = "corner_elements"
-        deselect_corners = select_row.operator('utmbuilder.select_elements', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
-        deselect_corners.mode = 'DESELECT'
-        deselect_corners.element_type = "corner_elements"
-
-
         # Interval Elements Settings:
         #settings_box.separator()
         #settings_box.label(text = "Interval: ")

@@ -17,12 +17,6 @@ class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
         modifier = gn_sockets.curve_elements_modifier(curve, self.ID, self.element_type)
         return modifier
 
-    def _update_ID(self, context):
-        modifier = self._get_curve_modifier(context)
-        gn_sockets._set_socket_value(modifier, "ID", self.ID)
-        self.host_curve.update_tag()
-        return
-
     def _update_object(self, context):
         modifier = self._get_curve_modifier(context)
         gn_sockets._set_socket_value(modifier, "object", self.object)
@@ -64,7 +58,6 @@ class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
         default = 0,
         min = 0,
         max = 10000,
-        update = _update_ID
     )
 
     is_selected : bpy.props.BoolProperty(
@@ -242,6 +235,12 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
         default = False
     )
 
+    curve_ID : bpy.props.IntProperty(
+        name = "Curve Owner ID",
+        description = "ID of the curve owner this segment is owned by (part of curve.segments)",
+        default = -1
+    )
+
     spline_ID : bpy.props.IntProperty(
         name = "Spline ID",
         default = 0,
@@ -330,9 +329,9 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         if self.active_segment_index > len(self.segments) - 1:
             self.active_segment_index = len(self.segments) - 1
 
-    def _update_inset(self, context):
+    def _update_main_inset(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
-        gn_sockets._set_socket_value(modifier, "inset", self.inset)
+        gn_sockets._set_socket_value(modifier, "main_inset", self.main_inset)
         self.curve_object.update_tag()
         return
 
@@ -356,6 +355,18 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         self.curve_object.update_tag()
         return
 
+    def _update_floor_inset(self, context):
+        modifier = gn_sockets.curve_attributes_modifier(self)
+        gn_sockets._set_socket_value(modifier, "floor_inset", self.floor_inset)
+        self.curve_object.update_tag()
+        return
+
+    def _update_ceiling_inset(self, context):
+        modifier = gn_sockets.curve_attributes_modifier(self)
+        gn_sockets._set_socket_value(modifier, "ceiling_inset", self.ceiling_inset)
+        self.curve_object.update_tag()
+        return
+    
     def _update_thickness(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
         gn_sockets._set_socket_value(modifier, "thickness", self.thickness)
@@ -376,19 +387,19 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
 
     def _update_top_material(self, context):
         modifier = self.curve_object.modifiers[0]
-        gn_sockets._set_socket_value(modifier, "Socket_19", self.top_material)
+        gn_sockets._set_socket_value(modifier, "top_material", self.top_material)
         self.curve_object.update_tag()
         return
 
     def _update_sides_material(self, context):
         modifier = self.curve_object.modifiers[0]
-        gn_sockets._set_socket_value(modifier, "Socket_20", self.sides_material)
+        gn_sockets._set_socket_value(modifier, "sides_material", self.sides_material)
         self.curve_object.update_tag()
         return
 
     def _update_bottom_material(self, context):
         modifier = self.curve_object.modifiers[0]
-        gn_sockets._set_socket_value(modifier, "Socket_21", self.bottom_material)
+        gn_sockets._set_socket_value(modifier, "bottom_material", self.bottom_material)
         self.curve_object.update_tag()
         return
 
@@ -432,13 +443,13 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         update = _clamp_active_segment_index
     )
 
-    inset : bpy.props.FloatProperty(
-        name = "Inset",
-        description = "Inset the curve inside or outside its normal",
-        default = 0.2,
+    main_inset : bpy.props.FloatProperty(
+        name = "Main Inset",
+        description = "Inset of the curve on its normal vector. Effects instancing of elements",
+        default = 0.0,
         min = -10.0,
         max = 10.0,
-        update = _update_inset
+        update = _update_main_inset
     )
 
     height : bpy.props.FloatProperty(
@@ -460,6 +471,24 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         ],
         default = 'BOTTOM',
         update = _update_floor_ceiling
+    )
+
+    floor_inset : bpy.props.FloatProperty(
+        name = "Main Inset",
+        description = "Inset of the curve on its normal vector. Effects only the floor mesh",
+        default = 0.2,
+        min = -10.0,
+        max = 10.0,
+        update = _update_floor_inset
+    )
+
+    ceiling_inset : bpy.props.FloatProperty(
+        name = "Ceiling Inset",
+        description = "Inset of the curve on its normal vector. Effects only the ceiling mesh",
+        default = 0.2,
+        min = -10.0,
+        max = 10.0,
+        update = _update_ceiling_inset
     )
 
     thickness : bpy.props.FloatProperty(
@@ -531,6 +560,9 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         building = self.id_data.utm_building
         operators._calculate_floors_start_height(context, building.floors, False)
         return
+
+    def _update_active_curve_index(self, context):
+        bpy.ops.utmbuilder.select_curve_object(curve_index = self.ID - 1)
 
     ID : bpy.props.IntProperty(
         name = "Floor ID",
@@ -619,17 +651,32 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         name = "Active Floor Index",
         default = 0,
         min = 0,
-        max = 10000
+        max = 10000,
+        update = _update_active_curve_index
     )
 
 
 class UTMBUILDER_PG_utm_building(bpy.types.PropertyGroup):
     def _update_base_object_name(self, context):
-        base_object = self.base_object if self.base_object else self.id_data
+        base_object = self.id_data
         if base_object and getattr(base_object, "type", None) == 'MESH':
             base_object.name = self.name + "_Constructor"
         return
-    
+
+    def _update_active_floor_index(self, context):
+        floor = self.floors[self.active_floor_index]
+
+        if context.mode != 'EDIT_CURVE':
+            return
+        if len(self.floors) == 0:
+            return
+
+        bpy.ops.object.editmode_toggle()
+        bpy.ops.object.select_all(action = 'DESELECT')
+        curve_obj = floor.curves[floor.active_curve_index].curve_object
+        context.view_layer.objects.active = curve_obj
+        bpy.ops.object.editmode_toggle()
+
     ID : bpy.props.IntProperty(
         name = "Building ID",
         default = 0,
@@ -678,7 +725,8 @@ class UTMBUILDER_PG_utm_building(bpy.types.PropertyGroup):
         name = "Active Floor Index",
         default = 0,
         min = 0,
-        max = 10000
+        max = 10000,
+        update = _update_active_floor_index
     )
 
     show_segments_grid : bpy.props.BoolProperty(
