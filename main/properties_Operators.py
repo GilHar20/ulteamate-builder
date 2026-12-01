@@ -604,7 +604,7 @@ class UTMBUILDER_OT_add_curve_object(bpy.types.Operator):
         ],
         default = 'CREATE'
     )
-    name : bpy.props.StringProperty(name = "Name", options = {"HIDDEN"})
+    name : bpy.props.StringProperty(name = "Name", default = "", options = {"HIDDEN"})
 
     def _create_curve(self, context, base_object, floor):
         bpy.ops.curve.primitive_bezier_circle_add(enter_editmode = False, align = 'WORLD', location = base_object.location, scale = (1, 1, 1))
@@ -671,9 +671,11 @@ class UTMBUILDER_OT_add_curve_object(bpy.types.Operator):
         new_curve.curve_object = curve_obj
         heighest = max([curve.height for curve in curves])
         new_curve.height = heighest
-        if len(curves) > 1:
-            floor.active_curve_index = active_curve_index + 1
+        if len(curves) <= 1:
+            new_curve.ID = active_curve_index + 1
+        elif active_curve_index <= len(curves) - 1:
             curves.move(len(curves) - 1, floor.active_curve_index + 1)
+        floor.active_curve_index = min(active_curve_index, max(0, len(curves) - 1))
         
         bpy.ops.utmbuilder.evaluate_building()
         wm.utmbuilder_select_object = None
@@ -684,6 +686,7 @@ class UTMBUILDER_OT_add_curve_object(bpy.types.Operator):
         return {"FINISHED"}
 
     def invoke(self, context, event):
+        self.name = ""
         title = "Add Curve Object"
         return context.window_manager.invoke_props_dialog(self, title = title)
     
@@ -966,11 +969,13 @@ class UTMBUILDER_OT_select_curve_object(bpy.types.Operator):
         if context.mode == 'EDIT_CURVE':
             bpy.ops.object.mode_set(mode = 'OBJECT')
             bpy.ops.object.select_all(action = 'DESELECT')
+            context.view_layer.objects.active = curve_obj
             curve_obj.select_set(True)
             bpy.ops.object.mode_set(mode = 'EDIT')
 
         elif context.mode == 'OBJECT':
             bpy.ops.object.select_all(action = 'DESELECT')
+            context.view_layer.objects.active = curve_obj
             curve_obj.select_set(True)
         
         return {"FINISHED"}
@@ -1330,7 +1335,7 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
         if segment.select_method == 'SEQUENCE':
             select_column.prop(segment, "sequence_offset", text = "Sequence Offset")
         elif segment.select_method == 'RANDOM':
-            select_column.prop(segment, "random_index", text = "Random Index")
+            select_column.prop(segment, "random_index", text = "Random Seed")
         elif segment.select_method == 'INPUT':
             select_column.prop(segment, "element_index", text = "Input Index")
 
@@ -1427,10 +1432,12 @@ class UTMBUILDER_OT_add_elements(bpy.types.Operator):
             wm.utmbuilder_select_object = None
             self.report({"WARNING"}, "No object provided, Element not added")
             return {"CANCELLED"}
+        
         existing_objects = [obj.object for obj in collection.objects]
         if selected_object in existing_objects:
             self.report({"ERROR"}, "Object already assigned to the curve! Cannot be assigned twice.")
             return {"CANCELLED"}
+        
         if selected_object.type != 'MESH':
             wm.utmbuilder_select_object = None
             self.report({"ERROR"}, "Invalid element! Only mesh objects can be added")
@@ -1441,6 +1448,8 @@ class UTMBUILDER_OT_add_elements(bpy.types.Operator):
         new_element.host_curve = curve.curve_object
         new_element.element_type = self.element_type
         new_element.is_empty = self.is_empty
+        new_element.up_stretched = self.up_stretched
+        new_element.correct_uv = self.correct_uv
         collection.objects.move(len(collection.objects) - 1, active_index + 1)
         collection.active_element_index += 1
 
@@ -1448,6 +1457,8 @@ class UTMBUILDER_OT_add_elements(bpy.types.Operator):
             obj.ID = obj_index
 
         self._add_curve_element(curve, collection, curve_elements_gn[0])
+
+        bpy.ops.utmbuilder.evaluate_building()
         wm.utmbuilder_select_object = None
         curve.curve_object.update_tag()
         self.report({"INFO"}, "Added Element")

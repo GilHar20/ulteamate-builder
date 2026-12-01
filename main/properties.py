@@ -561,8 +561,18 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         operators._calculate_floors_start_height(context, building.floors, False)
         return
 
+    def _update_floor_visibility(self, context):
+        if self.is_linked:
+            modifier = gn_sockets.link_floor_modifier(self.instance_object)
+            gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+            return
+        for curve_pg in self.curves:
+            modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+        return
+    
     def _update_active_curve_index(self, context):
-        bpy.ops.utmbuilder.select_curve_object(curve_index = self.ID - 1)
+        bpy.ops.utmbuilder.select_curve_object(curve_index = self.active_curve_index)
 
     ID : bpy.props.IntProperty(
         name = "Floor ID",
@@ -593,7 +603,8 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
     floor_visibility : bpy.props.BoolProperty(
         name = "Floor Visibility",
         description = "Turn floor visibility on and off",
-        default = True
+        default = True,
+        update = _update_floor_visibility
     )
 
     array : bpy.props.IntProperty(

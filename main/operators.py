@@ -89,11 +89,18 @@ def _sync_segments_to_curves(curve):
     factors = []
     total_points = 0
 
+    if len(curve_data.splines) == 0:
+        return
+
     for spline_index, spline in enumerate(curve_data.splines):
         if spline.type == 'BEZIER':
             count = len(spline.bezier_points)
         else:
             count = len(spline.points)
+
+        if count <= 1:
+            return
+        
         segment_count = count if spline.use_cyclic_u else max(count - 1, 0)
         total_points += segment_count        
 
@@ -111,11 +118,13 @@ def _sync_segments_to_curves(curve):
     delta = total_points - current
 
     if delta == 0:
+        for segment_index, segment in enumerate(curve.segments):
+            segment.ID = segment_index
         if curve.active_segment_index > len(curve.segments) - 1:
             curve.active_segment_index = len(curve.segments) - 1
-        #return
+        return
     
-    if delta > 0:
+    elif delta > 0:
         for _ in range(delta):
             curve.segments.add()
     elif delta < 0:
