@@ -22,3 +22,31 @@ def _is_utm_building(obj):
     if building is None:
         return False
     return bool(getattr(building, "is_utm_building", False))
+
+
+def _resolver_floor(building):
+    floors = building.floors
+    active_floor_index = building.active_floor_index
+    active_floor = floors[active_floor_index]
+    return floors, active_floor_index, active_floor
+
+
+def _resolve_curve(floor):
+    curves = floor.curves
+    active_curve_index = curves.active_curve_index
+    active_curve = curves[active_curve_index]
+    return curves, active_curve_index, active_curve
+
+
+def _resolve_segment(curve):
+    segemnts = curve.segments
+    active_segment_index = curve.active_segment_index
+    active_segment = curve[active_segment_index]
+    return segemnts, active_segment_index, active_segment
+
+
+def _resolve_curve(curve, element_type):
+    elements_group = getattr(curve, element_type)
+    active_element_index = elements_group.active_element_index
+    active_element = elements_group[active_element_index]
+    return elements_group, active_element_index, active_element

@@ -15,7 +15,7 @@ class UTMBUILDER_OT_add_floor(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
     @classmethod
-    def poll(cls, context):
+    def poll(self, context):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
             return False
@@ -202,14 +202,9 @@ class UTMBUILDER_OT_reorder_floor(bpy.types.Operator):
         floors = building.floors
         floor = floors[self.floor_index]
 
-        if floor.is_linked == True:
-            all_curves_collections = [floor.curves_collection for floor in floors]
-            link_modifier = gn_sockets.link_floor_modifier(floor.instance_object)
-            curves_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
-            matching_index = all_curves_collections.index(curves_collection)
-            if floor.ID -1 == matching_index:
-                self.report({"ERROR"}, "Linked floor cannot be lower in the list than its source floor")
-                return{"CANCELLED"}            
+        if floor.is_linked and floor.ID -1 == floor.linked_ID:
+            self.report({"ERROR"}, "Linked floor cannot be lower in the list than its source floor")
+            return{"CANCELLED"}            
 
         if self.floor_index == 0 and self.up_down == False:
             self.report({"INFO"}, "Floor is the first item in the list")
@@ -324,12 +319,20 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}    
 
 
-    def execute(self, context):
-        curve_attributes_gn = find_node_group.link_gn_from_library("UTM.Builder_LinkFloor_GN")
-        if curve_attributes_gn[0] == None:
-            self.report({"ERROR"}, curve_attributes_gn[1])
-            return{"CANCELLED"}
+    @classmethod
+    def poll(self, context):
+        resolved = resolve._resolve_building_object(context)
+        if resolved is None:
+            return False
+        base_object, building = resolved
+        floors = building.floors
+
+        if len(floors) == 0:
+            return False
         
+        return True
+     
+    def execute(self, context):      
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
             self.report({"ERROR"}, "No building found")
@@ -344,6 +347,11 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
             linked_ID = source_floor.linked_ID
             source_floor = floors[linked_ID]
 
+        curve_attributes_gn = find_node_group.link_gn_from_library("UTM.Builder_LinkFloor_GN")
+        if curve_attributes_gn[0] == None:
+            self.report({"ERROR"}, curve_attributes_gn[1])
+            return{"CANCELLED"}
+        
         floors.add()
         floors.move(len(floors) - 1, active_floor_index + 1)
         building.active_floor_index = active_floor_index + 1
@@ -390,7 +398,7 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
 
         massage = "Created link fron floor " + str(source_floor.ID)
         if source_floor.is_linked == True:
-            massage = "Selected floor is linked! Created link from the original floor " + str(source_floor.ID)
+            massage = "Selected floor is already linked! Created link from the original floor: #" + str(source_floor.ID)
         self.report({"INFO"}, massage)
 
         return{"FINISHED"}
@@ -1543,35 +1551,47 @@ class UTMBUILDER_OT_reorder_element(bpy.types.Operator):
 
         floor = building.floors[building.active_floor_index]
         curve = floor.curves[floor.active_curve_index]
-        collection = getattr(curve, self.element_type)
-        collection_objects = collection.objects
-        active_element_index = collection.active_element_index
+        elements_group = getattr(curve, self.element_type)
+        elements = elements_group.objects
+        active_element_index = elements_group.active_element_index
 
-        host_curve = collection.objects[active_element_index].host_curve
+        if not elements:
+            self.report({'ERROR'}, "There are no elements assigned!")
+            return {"FINISHED"}
+
+        if active_element_index == 0 and not self.up_down:
+            self.report({'WARNING'}, "Element is already the first in the list")
+            return {"FINISHED"}
+        
+        if active_element_index == len(elements) - 1 and self.up_down:
+            self.report({'WARNING'}, "Element is already the last in the list")
+            return {"FINISHED"}
+
+        host_curve = elements_group.objects[active_element_index].host_curve
         assigned_modifiers = [modifier for modifier in host_curve.modifiers if modifier.type == "NODES"
                              and "UTM.Builder_CurveElements_GN" in modifier.name
                              and gn_sockets._get_socket_value(modifier, "element_type") == self.element_type]
         modifier_name = assigned_modifiers[active_element_index].name
 
         if self.up_down == True:
-            collection_objects.move(active_element_index, active_element_index + 1)
+            elements.move(active_element_index, active_element_index + 1)
             bpy.ops.object.select_all(action='DESELECT')
             host_curve.select_set(True)
             bpy.context.view_layer.objects.active = host_curve
             bpy.ops.object.modifier_move_down(modifier=modifier_name)
-            collection.active_element_index = active_element_index + 1
-            collection.active_element_index = min(collection.active_element_index, max(0, len(collection.objects) - 1))
+            elements_group.active_element_index = active_element_index + 1
+            elements_group.active_element_index = min(elements_group.active_element_index, max(0, len(elements_group.objects) - 1))
 
         else:
-            collection_objects.move(active_element_index, active_element_index - 1)
+            elements.move(active_element_index, active_element_index - 1)
             bpy.ops.object.select_all(action='DESELECT')
             host_curve.select_set(True)
             bpy.context.view_layer.objects.active = host_curve
             bpy.ops.object.modifier_move_up(modifier=modifier_name)
-            collection.active_element_index = active_element_index - 1
-            collection.active_element_index = min(collection.active_element_index, max(0, len(collection.objects) - 1))
+            elements_group.active_element_index = active_element_index - 1
+            elements_group.active_element_index = min(elements_group.active_element_index, max(0, len(elements_group.objects) - 1))
 
-        for obj_index,obj in enumerate(collection.objects):
+        for obj_index,obj in enumerate(elements_group.objects):
             obj.ID = obj_index
 
         return{"FINISHED"}

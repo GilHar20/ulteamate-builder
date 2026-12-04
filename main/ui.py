@@ -333,6 +333,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
         if len(building.floors) <= 0:
             floors_column.label(text = "No floors added", icon = 'INFO')
+            return
 
         floors = building.floors
         floor_index = building.active_floor_index
