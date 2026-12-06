@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "blender": {
-      "command": "C:\\Users\\gigsi\\.local\\bin\\uv.exe",
+      "command": "C:\\Users\\Gilad\\.local\\bin\\uv.exe",
       "args": [
         "--directory",
         "C:\\blender_mcp\\mcp",

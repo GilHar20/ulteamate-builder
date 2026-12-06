@@ -181,11 +181,10 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
 
     def draw_header(self, context):
         layout = self.layout
-        
         title_row = layout.row()
         pcoll = icons.preview_collections.get("main")
         if pcoll:
-            title_row.label(text = "", icon_value = pcoll["panel_logo"].icon_id)
+            title_row.template_icon(icon_value=pcoll["panel_logo"].icon_id, scale=1.0)
 
     def draw_header_preset(self, context):
         layout = self.layout

@@ -1090,10 +1090,10 @@ class UTMBUILDER_OT_curve_settings(bpy.types.Operator):
         layout.separator(factor = 4.0, type = 'LINE')
         
         curve_height_column = layout.column(align = True)
-        #curve_height_column.prop(curve, "main_inset", text = "Curve Shrink/Expand", )
         reaching_height = str(round(curve.curve_object.location[2] + curve.height, 2))
         curve_height_column.label(text = "Reaching height: " + reaching_height)
         curve_height_column.prop(curve, "height", text = "Height")
+        curve_height_column.prop(curve, "main_inset", text = "Curve Shrink/Expand", )
 
         layout.separator(factor = 4.0, type = 'LINE')
 
