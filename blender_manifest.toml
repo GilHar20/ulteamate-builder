@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "utmbuilder"
+version = "0.9.8"
+name = "ULTEAMMATE Builder"
+tagline = "Spline based procedural building toolkit"
+maintainer = "Gilad Harnik"
+type = "add-on"
+tags = ["Modeling", "Geometry Nodes"]
+support = "https://projects.blender.org/user/my-example-package/issues"
+blender_version_min = "5.2.0"
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
