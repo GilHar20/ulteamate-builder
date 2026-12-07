@@ -6,9 +6,29 @@ name = "ULTEAMMATE Builder"
 tagline = "Spline based procedural building toolkit"
 maintainer = "Gilad Harnik"
 type = "add-on"
+
 tags = ["Modeling", "Geometry Nodes"]
-support = "https://projects.blender.org/user/my-example-package/issues"
+
+website = "https://github.com/GilHar20/ulteamate-builder"
 blender_version_min = "5.2.0"
+
 license = [
-  "SPDX:GPL-3.0-or-later",
+  "SPDX:GPL-3.0-or-later"
+]
+
+[build]
+paths_exclude_pattern = [
+  # Defaults (include these when you override)
+  "__pycache__/",
+  ".git",
+  "*.zip",
+  # Dev / local junk
+  ".git/",
+  ".cursor/",
+  ".venv/",
+  "dist/",
+  "*.py[cod]",
+  "*~",
+  ".DS_Store",
+  "Thumbs.db",
 ]

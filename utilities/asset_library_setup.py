@@ -1,12 +1,14 @@
+import bpy
 import os
 import shutil
+from .preferences import UTMBUILDER_Preferences
 
-import bpy
 
 
 FILEPATHS_ASSET_LIBRARY_NAME = "ULTEAMMATE"
 CUSTOM_LIBRARY_FOLDER_NAME = "ulteammate_assets"
 DEFAULT_USER_LIBRARY_NAMES = frozenset({"Default", "User Library", "Assets"})
+
 
 
 def addon_shipped_assets_directory():
@@ -34,7 +36,7 @@ def default_user_asset_library_directory():
 
 
 def _addon_module_name():
-    return __name__.split(".")[0]
+    return UTMBUILDER_Preferences.bl_idname
 
 
 def _addon_preferences():
