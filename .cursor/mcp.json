@@ -1,12 +1,14 @@
 {
   "mcpServers": {
     "blender": {
-      "command": "C:\\Users\\Gilad\\.local\\bin\\uv.exe",
+      "command": "uv",
       "args": [
         "--directory",
         "C:\\blender_mcp\\mcp",
         "run",
-        "blender-mcp"
+        "python",
+        "-m",
+        "blmcp"
       ],
       "env": {
         "BLENDER_MCP_HOST": "localhost",
