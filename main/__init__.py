@@ -31,6 +31,7 @@ classes = [
 
     properties_Operators.UTMBUILDER_OT_add_segment,
     properties_Operators.UTMBUILDER_OT_remove_segment,
+    properties_Operators.URMBUILDER_OT_merge_segment,
     properties_Operators.UTMBUILDER_OT_segment_settings,
     properties_Operators.UTMBUILDER_OT_select_segments,
 

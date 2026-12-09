@@ -36,6 +36,7 @@ CURVE_ATTRIBUTES_SOCKETS = {
 
 SEGMENT_SOCKETS = {
     "segment_index": "Socket_2",
+    "is_split": "Socket_10",
     "fit_method": "Socket_4",
     "fixed_number": "Socket_5",
     "select_method": "Socket_6",

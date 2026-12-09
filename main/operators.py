@@ -379,6 +379,7 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
                 segment.curve_ID = curve.ID
 
                 gn_sockets._set_socket_value(element_id, "segment_index", segment.ID)
+                gn_sockets._set_socket_value(element_id, "is_split", segment.is_split)
                 gn_sockets._set_socket_value(element_id, "fit_method", segment.fit_method)
                 gn_sockets._set_socket_value(element_id, "fixed_number", segment.fixed_number)
                 gn_sockets._set_socket_value(element_id, "select_method", segment.select_method)

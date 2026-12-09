@@ -24,7 +24,7 @@ def _is_utm_building(obj):
     return bool(getattr(building, "is_utm_building", False))
 
 
-def _resolver_floor(building):
+def _resolve_floor(building):
     floors = building.floors
     active_floor_index = building.active_floor_index
     active_floor = floors[active_floor_index]

@@ -169,6 +169,13 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
         curve = self._get_active_curve(context)
         curve.curve_object.update_tag()
         return
+
+    def _update_is_split(self, context):
+        modifier = self._get_segment_modifier(context)
+        gn_sockets._set_socket_value(modifier, "is_split", self.is_split)
+        curve = self._get_active_curve(context)
+        curve.curve_object.update_tag()
+        return
     
     def _update_fit_method(self, context):
         modifier = self._get_segment_modifier(context)
@@ -246,6 +253,14 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
         default = 0,
         min = 0,
         max = 10000
+    )
+
+    is_split : bpy.props.BoolProperty(
+        name = "Is Split",
+        description = "Consider this segment as separated from previous." \
+        "If Off, the control point will not instance Corner Elements on it.",
+        default = True,
+        update = _update_is_split
     )
 
     spline_factor : bpy.props.FloatProperty(
