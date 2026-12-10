@@ -225,19 +225,22 @@ def _calculate_floors_start_height(context, floors, stacked):
         compensate = floor.start_height - min_curve_position
 
         for index, curve in enumerate(curves_sorted):
-            prev_curve = curves_sorted[index - 1] if index > 0 else curve
-            z_diff = curve.curve_object.location.z - prev_curve.curve_object.location.z
-            
             curve.curve_object.location.z += compensate
-            if stacked == False or index == 0 or z_diff < 0.1:
+
+            prev_curve = curves_sorted[index - 1] if index > 0 else curve
+            threshold = curve.curve_object.location.z - prev_curve.curve_object.location.z
+            if stacked == False or index == 0 or threshold < 0.1:
                 continue
+            before_stack = curve.curve_object.location.z
             curve.curve_object.location.z = prev_curve.curve_object.location.z + prev_curve.height
+            z_diff = curve.curve_object.location.z - before_stack
+            max_curve_position += z_diff
 
         for curve_index, curve in enumerate(curves):
             curve.ID = curve_index
             curve.floor_ID = floor_index
         
-        z_diff = abs(max_curve_position + max_curve_height - min_curve_position)
+        z_diff = max_curve_position + max_curve_height - min_curve_position
         floor.maximum_height = z_diff
         floor.total_height = z_diff * floor.array
         accumulated_height += floor.total_height

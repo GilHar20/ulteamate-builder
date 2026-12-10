@@ -846,38 +846,47 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
 
-    property_to_stack : bpy.props.EnumProperty(
-        name = "property_to_stack",
+    mode : bpy.props.EnumProperty(
+        name = "Stacking Mode",
         description = "Select what curves to stack",
         items = [
-        ('FLOORS', "Floors", "All floors", 0),
-        ('CURVES', "Curves", "All floors and curves", 1),
-        ('CURRENTFLOORCURVES', "Current floor curves", "Current floor curves", 2),
+        ('ALLFLOORS', "Stack All Floors", "Stack all floors", 0),
+        ('ALLCURVES', "Stack All Curves", "Stack all curves of all floors", 1),
+        ('CURRENTFLOOR', "Current floor curves", "Stack current floor curves", 2),
         ('CURRENTCURVE', "Currnet curve", "Snap current curve down", 3),
         ('CURRENTCURVEUP', "Currnet curve up", "Snap current curve up", 4),
-        ('FLATTENFLOOR', "Flatten floor", "Flatten current floor", 5),
+        ('FLATTENFLOOR', "Flatten floor", "Flatten current floor curves", 5),
         ],
-        default = 'FLOORS'
+        default = 'ALLFLOORS'
     )
 
     def _set_cruve_location_z(self, context, curve, curves_sorted, up: bool = False):
         sorted_index = curves_sorted.index(curve)
+        current_curve = curve.curve_object
+
         if sorted_index == 0 and not up:
-            self.report({"INFO"}, "This is already the lowest curve")
-            return({"CANCELLED"})
+            target_curve = curves_sorted[sorted_index + 1]
+        elif not up:
+            target_curve = curves_sorted[sorted_index - 1]
+
         if sorted_index == len(curves_sorted)-1 and up:
-            self.report({"INFO"}, "This is already the highest curve")
-            return({"CANCELLED"})
-        prev_curve = curves_sorted[sorted_index - 1]
-        if up:
-            prev_curve = curves_sorted[sorted_index + 1]
-            curve.curve_object.location.z = prev_curve.curve_object.location.z
+            target_curve = curves_sorted[sorted_index - 1]
+        elif up:
+            target_curve = curves_sorted[sorted_index + 1]
+
+        # If not up (down)
+        if current_curve.location.z <= target_curve.curve_object.location.z + target_curve.height and not up:
+            current_curve.location.z = target_curve.curve_object.location.z
             return
-        
-        if curve.curve_object.location.z < prev_curve.curve_object.location.z + prev_curve.height:
-            curve.curve_object.location.z = prev_curve.curve_object.location.z
-        else:
-            curve.curve_object.location.z = prev_curve.curve_object.location.z + prev_curve.height
+        elif not up:
+            current_curve.location.z = target_curve.curve_object.location.z + target_curve.height
+            return
+
+        # If up
+        if current_curve.location.z < target_curve.curve_object.location.z and up:
+            current_curve.location.z = target_curve.curve_object.location.z
+        elif current_curve.location.z >= target_curve.curve_object.location.z and up:
+            current_curve.location.z = target_curve.curve_object.location.z + target_curve.height
         return
 
     def execute(self, context):
@@ -887,55 +896,66 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
-        floors = building.floors
-        floor = floors[building.active_floor_index]
-        curves = floor.curves
-        curve = floor.curves[floor.active_curve_index]
-        curves_sorted = sorted(curves, key=lambda c: c.curve_object.location.z)
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        
+        curves_sorted = sorted(curves, key=lambda c: c.curve_object.location.z + c.height)
 
-        if self.property_to_stack == 'FLOORS':
+        if self.mode == 'ALLFLOORS':
             operators._calculate_floors_start_height(context, floors, False)
+            return {"FINISHED"}
 
-        if self.property_to_stack == 'CURVES':
+        if self.mode == 'ALLCURVES':
             operators._calculate_floors_start_height(context, floors, True)
+            return {"FINISHED"}
 
-        if self.property_to_stack == 'CURRENTFLOORCURVES':
+        if self.mode == 'CURRENTFLOOR':
             for curve in curves:
                 self._set_cruve_location_z(context, curve, curves_sorted)
+            #operators._calculate_floors_start_height(context, floors, False)
+            #return {"FINISHED"}
         
-        if self.property_to_stack == 'CURRENTCURVE':
-            self._set_cruve_location_z(context, curve, curves_sorted)
+        if self.mode == 'CURRENTCURVE':
+            self._set_cruve_location_z(context, active_curve, curves_sorted)
+            #return {"FINISHED"}
 
-        if self.property_to_stack == 'CURRENTCURVEUP':
-            self._set_cruve_location_z(context, curve, curves_sorted, True)
+        if self.mode == 'CURRENTCURVEUP':
+            self._set_cruve_location_z(context, active_curve, curves_sorted, True)
+            #return {"FINISHED"}
 
-        if self.property_to_stack == 'FLATTENFLOOR':
+        if self.mode == 'FLATTENFLOOR':
             for curve in curves:
-                curve.curve_object.location.z = floor.start_height
+                curve.curve_object.location.z = active_floor.start_height
+            #return {"FINISHED"}
 
         curves_sorted = sorted(curves, key=lambda c: c.curve_object.location.z)
-        z_diff = curves_sorted[len(curves_sorted) - 1].curve_object.location.z - curves_sorted[0].curve_object.location.z
-        floor.total_height = z_diff * floor.array
+        min_curve_position = curves_sorted[0].curve_object.location.z
+        max_curve_position = curves_sorted[-1].curve_object.location.z
+        max_curve_height = curves_sorted[-1].height
+        z_diff = max_curve_position + max_curve_height - min_curve_position
+        active_floor.maximum_height = z_diff
+        active_floor.total_height = z_diff * active_floor.array
 
         return{"FINISHED"}
     
     @classmethod    
     def description(cls, context, properties):
-        description = "Set height (location z value)"
+        mode = properties.mode
+        description: str = ""
 
-        property_to_stack = properties.property_to_stack
-
-        match property_to_stack:
-            case 'FLOORS':
-                description += " of all floors"
-            case 'CURVES':
-                description += " of all floors and their respective curves"
+        match mode:
+            case 'ALLFLOORS':
+                description = "Stack ALL floors to each others height"
+            case 'ALLCURVES':
+                description = "Stack ALL curve of ALL floor to each others height"
             case 'CURRENTFLOORCURVES':
-                description += " of the current floor curves"
+                description = "Stack ALL curve of CURRENT floor to each others height"
             case 'CURRENTCURVE':
-                description += " of the current active curve"
+                description = "Snap current active curve to lowest closest height"
+            case 'CURRENTCURVEUP':
+                description = "Snap current active curve to highest closest height"
             case 'FLATTENFLOOR':
-                description += " of all floor curves to the floor start height"
+                description = "Set Z position of ALL CURRENT floor curves to the floor start height"
 
         return description
 
@@ -1217,83 +1237,6 @@ class UTMBUILDER_OT_remove_segment(bpy.types.Operator):
         return {"FINISHED"}
     
 
-class URMBUILDER_OT_merge_segment(bpy.types.Operator):
-    bl_idname = "utmbuilder.merge_segment"
-    bl_label = "Merge segment"
-    bl_description = "Merge current segment into previuos or next segment"
-    bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
-
-
-    segment_index : bpy.props.IntProperty(default = -1)
-    is_split : bpy.props.BoolProperty(default = False)
-    mode : bpy.props.EnumProperty(
-        items = [
-        ('PREV', "Previous", "Merge current segment into previous segment", 0),
-        ('NEXT', "Next", "Merge current segment into next segment", 1),
-        ],
-        default = 'PREV',
-    )
-
-    def execure(self, context):
-        resolved = resolve._resolve_building_object(context)
-        if resolved is None:
-            self.report({"ERROR"}, "No building found")
-            return {"CANCELLED"}
-        _, building = resolved
-
-        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
-        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
-        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
-
-        if self.segment_index == 0 and self.mode == 'PREV':
-            self.report({"ERROR"}, "First segment cannot be merged, no previous segment")
-            return {"FINISHED"}
-        if self.segment_index == len(segments) and self.mode == 'NEXT':
-            self.report({"ERROR"}, "Last segment cannot be merged, no next segment")
-            return {"FINISHED"}
-        if self.segment_index < 0 or self.segment_index >= len(segments):
-            self.report({"ERROR"}, "Invalid segment ID")
-            return {"FINISHED"}
-
-        title: str = ""
-        if self.mode == 'PREV':
-            previous_segment = segments[self.segment_index - 1]
-            _match_segments(active_segment, previous_segment)
-            active_segment.is_split = self.is_split
-            title = "Merged segment " + str(self.segment_index) + " into segment " + str(self.segment_index - 1)
-        if self.mode == 'NEXT':
-            next_segment = segments[self.segment_index + 1]
-            _match_segments(active_segment, next_segment)
-            active_segment.is_split = self.is_split
-            title = "Merged segment " + str(self.segment_index) + " into segment " + str(self.segment_index + 1)
-
-        self.report({"INFO"}, title)
-        return {"FINISHED"}
-
-    def invoke(self, context, event):
-        resolved = resolve._resolve_building_object(context)
-        if resolved is None:
-            return {"FINISHED"}
-        _, building = resolved
-
-        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
-        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
-        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
-
-        if self.mode == 'PREV':
-            previous_segment = segments[self.segment_index - 1]
-            title = "Merge segment " + str(self.segment_index) + " into segment " + str(self.segment_index - 1)
-        if self.mode == 'NEXT':
-            next_segment = segments[self.segment_index + 1]
-            title = "Merge segment " + str(self.segment_index) + " into segment " + str(self.segment_index + 1)
-        return context.window_manager.invoke_props_dialog(self, title = title)
-
-    def draw(self, context):
-        layout = self.layout
-        layout.prop(self, "is_split", text = "Is Split", toggle = True, icon = 'SPLIT_VERTICAL')
-        return
-
-
 class UTMBUILDER_OT_select_segments(bpy.types.Operator):
     bl_idname = "utmbuilder.select_segments"
     bl_label = "Selected segments"
@@ -1330,6 +1273,58 @@ class UTMBUILDER_OT_select_segments(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class URMBUILDER_OT_copy_segment_settings(bpy.types.Operator):
+    bl_idname = "utmbuilder.copy_segment_settings"
+    bl_label = "Copy segment settings"
+    bl_description = "Copy current segment settings to selected segments"
+    bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
+
+
+    segment_index : bpy.props.IntProperty(default = -1)
+    mode : bpy.props.EnumProperty(
+        items = [
+        ('PREV', "Previous", "Copy current segment settings to previous segment", 0),
+        ('NEXT', "Next", "Copy current segment settings to next segment", 1),
+        ],
+        default = 'PREV',
+    )
+
+    def execute(self, context):
+        resolved = resolve._resolve_building_object(context)
+        if resolved is None:
+            self.report({"ERROR"}, "No building found")
+            return {"CANCELLED"}
+        _, building = resolved
+
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
+        active_segment = segments[self.segment_index]
+
+        if self.segment_index == 0 and self.mode == 'PREV':
+            self.report({"ERROR"}, "First segment cannot be merged, no previous segment")
+            return {"FINISHED"}
+        if self.segment_index == len(segments) and self.mode == 'NEXT':
+            self.report({"ERROR"}, "Last segment cannot be merged, no next segment")
+            return {"FINISHED"}
+        if self.segment_index < 0 or self.segment_index >= len(segments):
+            self.report({"ERROR"}, "Invalid segment ID")
+            return {"FINISHED"}
+
+        title: str = ""
+        if self.mode == 'PREV':
+            previous_segment = segments[self.segment_index - 1]
+            _match_segments(previous_segment, active_segment)
+            title = "Merged segment " + str(self.segment_index) + " into segment " + str(self.segment_index - 1)
+        if self.mode == 'NEXT':
+            next_segment = segments[self.segment_index + 1]
+            _match_segments(active_segment, next_segment)
+            title = "Merged segment " + str(self.segment_index) + " into segment " + str(self.segment_index + 1)
+
+        self.report({"INFO"}, title)
+        return {"FINISHED"}
+
+
 class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
     bl_idname = "utmbuilder.segment_settings"
     bl_label = "Segment Settings"
@@ -1351,9 +1346,9 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
-        segments = curve.segments
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
 
         if self.segment_index < 0:
             self.report({"ERROR"}, "Invalid segment ID")
@@ -1386,24 +1381,24 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return {"FINISHED"}
         _, building = resolved
 
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
-        segments = curve.segments
-        segment = segments[self.segment_index]
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
+        active_segment = segments[self.segment_index]
         
         if self.mode == 'SINGLE':
-            segment.is_selected = True
-            title = building.name + ", Floor " + str(floor.ID) + ", Curve " + str(curve.ID) + ", segment " + str(self.segment_index) 
+            active_segment.is_selected = True
+            title = building.name + ", Floor " + str(active_floor.ID) + ", Curve " + str(active_curve.ID) + ", segment " + str(self.segment_index) 
             return context.window_manager.invoke_props_dialog(self, title = title)
 
         selected_segments = [seg for seg in segments if seg.is_selected]
         if len(selected_segments) == 0:
             self.report({"INFO"}, "No selected segments")
             return {"FINISHED"}
-        segment = selected_segments.pop(0)
+        active_segment = selected_segments.pop(0)
         SEGMENT_SOCKETS = tuple(k for k in gn_sockets.SEGMENT_SOCKETS if k != "segment_index")
-        self._before = {name: getattr(segment, name) for name in SEGMENT_SOCKETS}
-        title = building.name + ", Floor " + str(floor.ID) + ", Curve " + str(curve.ID) + ", all selected segments"
+        self._before = {name: getattr(active_segment, name) for name in SEGMENT_SOCKETS}
+        title = building.name + ", Floor " + str(active_floor.ID) + ", Curve " + str(active_curve.ID) + ", all selected segments"
         return context.window_manager.invoke_props_dialog(self, title = title)
     
     def draw(self, context):
@@ -1412,39 +1407,46 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return 
         _, building = resolved
 
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
-        segments = curve.segments
-        segment = segments[self.segment_index]
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        segments, active_segment_index, active_segment = resolve._resolve_segment(active_curve)
+        active_segment = segments[self.segment_index]
+
         if self.mode == 'BATCH':
             selected_segments = [seg for seg in segments if seg.is_selected]
-            segment = selected_segments.pop(0)
+            active_segment = selected_segments.pop(0)
 
         layout = self.layout
-
-        layout.prop(segment, "is_split", text = "Is Split", toggle = True)
+        layout.prop(active_segment, "is_split", text = "Is Split", toggle = True, icon = 'SPLIT_VERTICAL')
+        merge_row = layout.row(align = True)
+        merge_prev = merge_row.operator("utmbuilder.copy_segment_settings", text = "Copy from Previuos", icon = 'TRIA_RIGHT_BAR')
+        merge_prev.segment_index = self.segment_index
+        merge_prev.mode = 'PREV'
+        merge_next = merge_row.operator("utmbuilder.copy_segment_settings", text = "Copy to Next", icon = 'FRAME_NEXT')
+        merge_next.segment_index = self.segment_index
+        merge_next.mode = 'NEXT'
         
         layout.separator(factor = 4.0, type = 'LINE')
 
         layout.label(text = "Fit Method: ")
-        layout.prop(segment, "fit_method", expand = True)
-        if segment.fit_method == 'FIXED':
-            layout.prop(segment, "fixed_number", text = "Fixed Number")
+        layout.prop(active_segment, "fit_method", expand = True)
+        if active_segment.fit_method == 'FIXED':
+            layout.prop(active_segment, "fixed_number", text = "Fixed Number")
 
         layout.separator(factor = 4.0, type = 'LINE')
 
         layout.label(text = "Select Method: ")
         select_column = layout.column(align = True)
         select_column.alignment = 'RIGHT'
-        select_column.prop(segment, "select_method", text = "")
-        if segment.select_method != 'INPUT':
-            select_column.prop(segment, "select_per_segment", text = "Element per Segment", toggle = True)
-        if segment.select_method == 'SEQUENCE':
-            select_column.prop(segment, "sequence_offset", text = "Sequence Offset")
-        elif segment.select_method == 'RANDOM':
-            select_column.prop(segment, "random_index", text = "Random Seed")
-        elif segment.select_method == 'INPUT':
-            select_column.prop(segment, "element_index", text = "Input Index")
+        select_column.prop(active_segment, "select_method", text = "")
+        if active_segment.select_method != 'INPUT':
+            select_column.prop(active_segment, "select_per_segment", text = "Element per Segment", toggle = True)
+        if active_segment.select_method == 'SEQUENCE':
+            select_column.prop(active_segment, "sequence_offset", text = "Sequence Offset")
+        elif active_segment.select_method == 'RANDOM':
+            select_column.prop(active_segment, "random_index", text = "Random Seed")
+        elif active_segment.select_method == 'INPUT':
+            select_column.prop(active_segment, "element_index", text = "Input Index")
 
 
 
@@ -1696,54 +1698,6 @@ class UTMBUILDER_OT_reorder_element(bpy.types.Operator):
         return{"FINISHED"}
 
 
-class UTMBUILDER_OT_select_element_object(bpy.types.Operator):
-    bl_idname = "utmbuilder.select_element_object"
-    bl_label = "Select Element Object"
-    bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
-
- 
-    element_type : bpy.props.StringProperty(options = {"HIDDEN"})
-    index : bpy.props.IntProperty(default = -1, options = {"HIDDEN"})
-
-    def execute(self, context):
-        if bpy.context.mode != 'OBJECT':
-            self.report({'INFO'}, "You must leave edit mode to select objects")
-            return{"FINISHED"}
-
-        resolved = resolve._resolve_building_object(context)
-        if resolved is None:
-            self.report({"ERROR"}, "No building found")
-            return {"CANCELLED"}
-        _, building = resolved
-
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
-        main_elements = curve.main_elements 
-        corner_elements = curve.corner_elements
-        elements_collection = getattr(curve, self.element_type)
-        element = None
-
-        if elements_collection.objects[self.index].is_empty == True:
-            self.report({"ERROR"}, "Element is set as Empty")
-            return{"CANCELLED"}    
-        if not elements_collection.objects[self.index].object:
-            self.report({"ERROR"}, "Assigned object was deleted")
-            return{"CANCELLED"}
-
-        element = elements_collection.objects[self.index].object
-
-        bpy.ops.object.select_all(action='DESELECT')
-        context.view_layer.objects.active = element
-        element.select_set(True)
-
-        if self.element_type == "main_elements":
-            main_elements.active_element_index = self.index
-        if self.element_type == "corner_elements":
-            corner_elements.active_element_index = self.index
-
-        return{"FINISHED"}
-
-
 class UTMBUILDER_OT_replace_element_object(bpy.types.Operator):
     bl_idname = "utmbuilder.replace_element_object"
     bl_label = "Replace Element Object"
@@ -1857,6 +1811,51 @@ class UTMBUILDER_OT_select_elements(bpy.types.Operator):
         self.report({"INFO"}, select + " all elements")
         return {"FINISHED"}
     
+
+class UTMBUILDER_OT_select_element_object(bpy.types.Operator):
+    bl_idname = "utmbuilder.select_element_object"
+    bl_label = "Select Element Object"
+    bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
+
+ 
+    element_type : bpy.props.StringProperty(options = {"HIDDEN"})
+    index : bpy.props.IntProperty(default = -1, options = {"HIDDEN"})
+
+    def execute(self, context):
+        if bpy.context.mode != 'OBJECT':
+            self.report({'WARNING'}, "You must leave edit mode to select objects")
+            return{"FINISHED"}
+
+        if not self.element_type:
+            self.report({'WARNING'}, "No element type specified!")
+            return{"FINISHED"}
+        
+        resolved = resolve._resolve_building_object(context)
+        if resolved is None:
+            self.report({"ERROR"}, "No building found")
+            return {"CANCELLED"}
+        _, building = resolved
+
+        floors, active_floor_index, active_floor = resolve._resolve_floor(building)
+        curves, active_curve_index, active_curve = resolve._resolve_curve(active_floor)
+        elements_group, active_element_index, active_element = resolve._resolve_elements(active_curve, self.element_type)
+        element = elements_group.objects[self.index]
+
+        if element.is_empty == True:
+            self.report({"INFO"}, "Element is set as Empty")
+            return{"CANCELLED"}    
+        if not elements_group.objects[self.index].object:
+            self.report({"ERROR"}, "Assigned object is not found!")
+            return{"CANCELLED"}
+
+        element = elements_group.objects[self.index].object
+
+        bpy.ops.object.select_all(action='DESELECT')
+        context.view_layer.objects.active = element
+        element.select_set(True)
+
+        return{"FINISHED"}
+
 
 class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
     bl_idname = "utmbuilder.element_settings"

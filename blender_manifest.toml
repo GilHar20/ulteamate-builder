@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "utmbuilder"
-version = "0.9.8"
+version = "0.9.9"
 name = "ULTEAMMATE Builder"
 tagline = "Spline based procedural building toolkit"
 maintainer = "Gilad Harnik"

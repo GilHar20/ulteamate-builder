@@ -152,10 +152,6 @@ class UTMBUILDER_UL_element_list(bpy.types.UIList):
         elements_settings.element_index = index
         elements_settings.mode = 'SINGLE'
 
-        select_object = row.operator("utmbuilder.select_element_object", text = "", icon = "RESTRICT_SELECT_OFF", emboss = False)
-        select_object.element_type = item.element_type
-        select_object.index = index
-
         replace_object = row.operator("utmbuilder.replace_element_object", text = "", icon = "DECORATE_OVERRIDE", emboss = False)
         replace_object.element_type = item.element_type
         replace_object.index = index
@@ -370,19 +366,19 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
             return
 
         stack_floors_grid = floors_box.grid_flow(row_major = False, columns = 2, align = True)
-        stack_floor = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack Floor Curves", icon = 'TRIA_DOWN_BAR')
-        stack_floor.property_to_stack = 'CURRENTFLOORCURVES'
-        stack_floors = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack Floors", icon = 'TRIA_DOWN_BAR')
-        stack_floors.property_to_stack = 'FLOORS'
-        stack_curves = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack Floors & Curves", icon = 'TRIA_DOWN_BAR')
-        stack_curves.property_to_stack = 'CURVES'
+        stack_floor = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack Current Floor", icon = 'TRIA_DOWN_BAR')
+        stack_floor.mode = 'CURRENTFLOOR'
+        stack_floors = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Floors", icon = 'TRIA_DOWN_BAR')
+        stack_floors.mode = 'ALLFLOORS'
+        stack_curves = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Curves", icon = 'TRIA_DOWN_BAR')
+        stack_curves.mode = 'ALLCURVES'
 
         stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
-        stack_curve.property_to_stack = 'CURRENTCURVE'
+        stack_curve.mode = 'CURRENTCURVE'
         stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
-        stack_curve.property_to_stack = 'CURRENTCURVEUP'
+        stack_curve.mode = 'CURRENTCURVEUP'
         flatten = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Flatten current Floor", icon = 'TRIA_DOWN_BAR')
-        flatten.property_to_stack = 'FLATTENFLOOR'
+        flatten.mode = 'FLATTENFLOOR'
 
 
         # CURVES:
@@ -475,12 +471,6 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         segment_settings = select_column.operator("utmbuilder.segment_settings", text = "Batch Segments Settings")
         segment_settings.segment_index = active_curve.active_segment_index
         segment_settings.mode = 'BATCH'
-
-        merge_row = segments_list.row(align = True)
-        merge_prev = merge_row.operator("utmbuilder.merge_segment", text = "Merge to Previuos", icon = 'FRAME_PREV')
-        merge_prev.mode = 'PREV'
-        merge_next = merge_row.operator("utmbuilder.merge_segment", text = "Merge to Next", icon = 'FRAME_NEXT')
-        merge_next.mode = 'NEXT'
 
 
         # Elements

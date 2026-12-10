@@ -128,10 +128,10 @@ class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):
         if self.active_element_index > len(self.objects) - 1:
             self.active_element_index = len(self.objects) - 1
 
-    group_element_type : bpy.props.StringProperty(
+    element_type : bpy.props.StringProperty(
         name = "Element Type",
         description = "What type of element is object used for",
-        default = ""
+        get = _get_element_type
     )
 
     objects : bpy.props.CollectionProperty(
@@ -145,7 +145,7 @@ class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):
         default = 0,
         min = 0,
         max = 10000,
-        update = _clamp_active_element_index
+        update = _update_active_element_index
     )
 
 
@@ -568,7 +568,7 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
 
 
 class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
-    def _update_total_height(self, context):
+    def _update_array(self, context):
         for curve_pg in self.curves:
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
             gn_sockets._set_socket_value(modifier, "array", self.array)
@@ -576,6 +576,13 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         operators._calculate_floors_start_height(context, building.floors, False)
         return
 
+    def _update_maximum_height(self, context):
+        for curve_pg in self.curves:
+            modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            gn_sockets._set_socket_value(modifier, "maximum_height", self.maximum_height)
+            gn_sockets._set_socket_value(modifier, "array", self.array)
+        return
+    
     def _update_floor_visibility(self, context):
         if self.is_linked:
             modifier = gn_sockets.link_floor_modifier(self.instance_object)
@@ -628,7 +635,7 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         default = 1,
         min = 1,
         max = 1000,
-        update = _update_total_height
+        update = _update_array
     )
 
     show_array : bpy.props.BoolProperty(
@@ -642,7 +649,8 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         description = "The height distane between the floor's lowest and heighst point, across all its curve object's heights",
         default = 0,
         min = 0.0,
-        max = 10000.0
+        max = 10000.0,
+        update = _update_maximum_height
     )
 
     total_height : bpy.props.FloatProperty(
