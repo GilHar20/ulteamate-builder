@@ -1,3 +1,55 @@
+## Version 0.9.9 beta
+
+### Changes
+* **Main offset** on curves offsets the spline and affects element distribution along the curve.
+* Per-segment **is_split**: segments can stay unsplit (joined to the previous segment) while control points still shape the curve.
+* Renamed from `merge_segments` to **`copy_segment_settings`**. `merge_segments` now copies settings to the previous or next segment.
+* **Copy from Previous** / **Copy to Next** buttons in the segment settings dialog.
+* `is_split` is controlled separately via `segment_settings` operator.
+* **`stack_curve_object`**: new mode to snap the active curve upward; stacking logic integrated with floor height calculation.
+
+### Fixes
+* `_calculate_floors_start_height` accounts for individually stacked curves when computing floor `maximum_height`; `maximum_height` updates the CurveAttributes modifier correctly.
+* Bugs and typos in `resolve_building_object` (including element list indexing).
+* Segment settings dialog uses the opened segment’s index, not always the curve’s active segment.
+* **`reorder_floor`** identifies the linked source floor by `linked_ID`, not by matching collections.
+* **`link_floor`** does nothing when the building has no floors.
+
+### Cleanup
+* Geo nodes: reworked utilities (AngleVector, CurveDeform, CurveNormal, Displacement, etc.) and generator groups (e.g. GenerateFenestration). Builder and Utility asset libraries updated (including main offset).
+* **Blender Extension** packaging via `blender_manifest.toml` (Superhive / Extensions platform); follow-up manifest fixes for registration and panel icon.
+
+
+## Version 0.9.8 beta
+
+### Fixes
+* Adding a curve no longer pushes `active_curve_index` out of range.
+* `_update_active_curve_index` calls `select_curve_object` with `active_curve_index`, not the curve `ID`.
+* Deleting all curve geometry no longer crashes Blender; segment reassignment aborts when geometry is empty.
+* Segment settings are not rebuilt when the control-point count is unchanged.
+* **Add elements** assigns `up_stretched` and `correct_uv` so the first **Refresh** does not overwrite them; adding elements runs `evaluate_building`.
+* Geo nodes: `random_index` affects element selection again; UI shows **Random Seed** (not “Random Index”).
+* Floor visibility works again for regular and linked floors.
+
+### Cleanup
+* Builder GN asset library updated.
+
+
+## Version 0.9.7 beta
+
+### Fixes
+* Batch settings for curves, segments, and elements use distinct labels (**Batch Curves Settings**, **Batch Segments Settings**, **Batch Elements Settings**).
+* Batch curve, segment, and element settings abort with a message when nothing is selected.
+* Settings operators’ `invoke()` handlers return `{"FINISHED"}` consistently.
+* Empty elements show the empty icon in the element list.
+
+### Cleanup
+* New flat-color sidebar icon.
+* **DOCUMENTATION.md** added (concepts, workflow, and interface reference).
+* **README.md** and **CHANGELOG.md** updated.
+* Utility GN asset library updated.
+
+
 ## Version 0.9.6 beta
 
 ### Changes
