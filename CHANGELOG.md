@@ -1,3 +1,16 @@
+## Version 1.0.0
+
+### Changes
+* A new **`copy_curve`** operator added; duplicates a curve on the same floor, with curve object and all properites.
+
+### Fixes
+* Object picker for `_pick_curve_object`** now rejects curves with no splines or splines with less than 2 control points.
+* **`sync_from_modifier_stack`** updated corresponding to changes in the property groups and addition of new segment `is_split` property.
+
+### Cleanup
+* Reverted the removal of `select_element_object` operator in element list. The icon appears again.
+
+
 ## Version 0.9.9 beta
 
 ### Changes

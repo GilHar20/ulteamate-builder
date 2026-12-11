@@ -134,8 +134,8 @@ def _sync_segments_to_curves(curve):
     for segment_index, segment in enumerate(curve.segments):
         segment.ID = segment_index
         spline_index, factor, length = factors[segment_index]
-        element_ID, fit_method, fixed_number = _match_element_id_by_factor(spline_index, factor, old_assignments)
-        segment.element_ID = element_ID if element_ID else 0
+        element_index, fit_method, fixed_number = _match_element_id_by_factor(spline_index, factor, old_assignments)
+        segment.element_index = element_index if element_index else 0
         segment.fit_method = fit_method if fit_method else 'FIT'
         segment.fixed_number = fixed_number if fixed_number else 1
         segment.spline_ID = spline_index
@@ -168,8 +168,13 @@ def on_depsgraph_update(scene, depsgraph):
         return
     _, building = resolved
 
+    resolve_floor = resolve._resolve_floor(building)
+    if resolve_floor[0] is None:
+        return
+    floors, _, _ = resolve_floor
+
     curve = None
-    for floor in building.floors:
+    for floor in floors:
         for curve_item in floor.curves:
             if curve_item.curve_object == active_obj:
                 curve = curve_item
@@ -309,14 +314,17 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             _toggle_editmode = True
 
         old_active_floor = building.active_floor_index
-        floors = building.floors
 
         construct_modifier = gn_sockets.construct_modifier(base_object)
         gn_sockets._set_socket_value(construct_modifier, "floors_collection", building.floors_collection)
 
-        if len(floors) == 0:
+        resolve_floor = resolve._resolve_floor(building)
+        if resolve_floor[0] is None:
             self.report({"WARNING"}, "Active building has no floors")
+            if _toggle_editmode:
+                bpy.ops.object.editmode_toggle()
             return {"CANCELLED"}
+        floors, _, _ = resolve_floor
 
         all_curves = _calculate_floors_start_height(context, floors, False)
 
@@ -340,8 +348,8 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             mw = curve_obj.matrix_world.copy()
             curve_obj.parent = base_object
             curve_obj.matrix_world = mw
-            curve_obj.modifiers.clear()
 
+            curve_obj.modifiers.clear()
             curve_attributes = curve_obj.modifiers.new(name = "UTM.Builder_CurveAttributes_GN", type = "NODES")
             curve_attributes_gn = find_node_group.link_gn_from_library("UTM.Builder_CurveAttributes_GN")[0]
             curve_attributes.node_group = curve_attributes_gn
@@ -464,7 +472,11 @@ class UTMBUILDER_OT_generate_building(bpy.types.Operator):
 
         bpy.ops.utmbuilder.add_floor()
 
-        floor = building.floors[0]
+        resolve_floor = resolve._resolve_floor(building)
+        if resolve_floor[0] is None:
+            self.report({"ERROR"}, "Failed to create initial floor")
+            return {"CANCELLED"}
+        _, _, floor = resolve_floor
         curves_collection = bpy.data.collections.new(building.name + "_Floor_" + str(floor.ID) + "_Curves")
         context.scene.collection.children.link(curves_collection)
         floor.curves_collection = curves_collection
@@ -503,7 +515,7 @@ class UTMBUILDER_OT_remove_building(bpy.types.Operator):
     def execute(self, context):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return
+            return {"CANCELLED"}
         _, building = resolved
         building.floors.clear()
         building.active_floor_index = 0
@@ -540,7 +552,7 @@ class UTMBUILDER_OT_select_base_object(bpy.types.Operator):
     def execute(self, context):
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return
+            return {"CANCELLED"}
         base_object, _ = resolved
 
         bpy.ops.object.select_all(action='DESELECT')
@@ -574,11 +586,15 @@ class UTMBUILDER_OT_building_settings(bpy.types.Operator):
 
     def invoke(self, context, event):
         resolved = resolve._resolve_building_object(context)
+        if resolved is None:
+            return {"CANCELLED"}
         _, building = resolved
         return context.window_manager.invoke_props_dialog(self, title = building.name, width = 400)
 
     def draw(self, context):
         resolved = resolve._resolve_building_object(context)
+        if resolved is None:
+            return
         _, building = resolved
 
         layout = self.layout

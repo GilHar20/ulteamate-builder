@@ -124,14 +124,14 @@ class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
 
 
 class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):   
-    def _clamp_active_element_index(self, context):
+    def _update_active_element_index(self, context):
         if self.active_element_index > len(self.objects) - 1:
             self.active_element_index = len(self.objects) - 1
 
     element_type : bpy.props.StringProperty(
         name = "Element Type",
         description = "What type of element is object used for",
-        get = _get_element_type
+        default = "main_elements"
     )
 
     objects : bpy.props.CollectionProperty(
@@ -587,10 +587,12 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         if self.is_linked:
             modifier = gn_sockets.link_floor_modifier(self.instance_object)
             gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+            self.instance_object.update_tag()
             return
         for curve_pg in self.curves:
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
             gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+            curve_pg.curve_object.update_tag()
         return
     
     def _update_active_curve_index(self, context):

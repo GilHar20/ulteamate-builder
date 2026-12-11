@@ -31,11 +31,28 @@ _CURVE_ATTRIBUTE_FIELDS = (
     ("Socket_21", "bottom_material"),
 )
 
+_CURVE_ELEMENT_GROUPS = (
+    ("main_elements", "main_elements"),
+    ("corner_elements", "corner_elements"),
+)
+_CURVE_ELEMENT_GROUP_NAMES = frozenset(name for name, _ in _CURVE_ELEMENT_GROUPS)
+
+
+def _prepare_curve_element_groups(curve):
+    """Reset nested UTMBUILDER_PG_utm_elements_group pointers on a curve."""
+    for group_attr, type_name in _CURVE_ELEMENT_GROUPS:
+        group = getattr(curve, group_attr)
+        if group is None:
+            continue
+        group.element_type = type_name
+        group.objects.clear()
+        group.active_element_index = 0
+
 
 def _sync_curve_from_modifiers(curve, curve_obj):
-    curve.main_elements.objects.clear()
-    curve.corner_elements.objects.clear()
+    _prepare_curve_element_groups(curve)
     curve.segments.clear()
+    curve.active_segment_index = 0
 
     segment_settings = []
 
@@ -54,7 +71,12 @@ def _sync_curve_from_modifiers(curve, curve_obj):
 
         elif "CurveElements_GN" in modifier.name:
             element_type = gn_sockets._get_socket_value(modifier, "element_type")
+            if element_type not in _CURVE_ELEMENT_GROUP_NAMES:
+                continue
             elements = getattr(curve, element_type)
+            if elements is None:
+                continue
+            elements.element_type = element_type
             element = elements.objects.add()
             element.ID = len(elements.objects) - 1
             element.element_type = element_type
@@ -68,6 +90,7 @@ def _sync_curve_from_modifiers(curve, curve_obj):
         elif "ElementID_GN" in modifier.name:
             segment_settings.append({
                 "ID": gn_sockets._get_socket_value(modifier, "segment_index"),
+                "is_split": gn_sockets._get_socket_value(modifier, "is_split"),
                 "fit_method": gn_sockets._get_socket_value(modifier, "fit_method"),
                 "fixed_number": gn_sockets._get_socket_value(modifier, "fixed_number"),
                 "select_method": gn_sockets._get_socket_value(modifier, "select_method"),
@@ -86,27 +109,46 @@ def _sync_curve_from_modifiers(curve, curve_obj):
         segment.ID = index
         if isinstance(settings.get("ID"), int):
             segment.ID = settings["ID"]
+        gn_sockets.set_pg_property(segment, "is_split", settings.get("is_split", True))
         gn_sockets.set_pg_property(segment, "fit_method", settings.get("fit_method", "FIT"))
-        gn_sockets.set_pg_property(segment, "fixed_number", settings.get("fixed_number", 1))
-        gn_sockets.set_pg_property(segment, "select_method", settings.get("select_method", "SEQUENCE0"))
-        gn_sockets.set_pg_property(segment, "select_per_segment", settings.get("select_per_segment", 1))
+        gn_sockets.set_pg_property(segment, "fixed_number", settings.get("fixed_number", 5))
+        gn_sockets.set_pg_property(segment, "select_method", settings.get("select_method", "INPUT"))
+        gn_sockets.set_pg_property(segment, "select_per_segment", settings.get("select_per_segment", False))
         gn_sockets.set_pg_property(segment, "sequence_offset", settings.get("sequence_offset", 0))
         gn_sockets.set_pg_property(segment, "random_index", settings.get("random_index", 0))
         gn_sockets.set_pg_property(segment, "element_index", settings.get("element_index", 0))
 
 
-def _floor_array_from_collection(curves_collection):
+def _first_curve_attributes_modifier(curves_collection):
     for obj in curves_collection.objects:
         if obj.type != "CURVE":
             continue
         for modifier in obj.modifiers:
             if modifier.type == "NODES" and "CurveAttributes_GN" in modifier.name:
-                value = gn_sockets._get_socket_value(modifier, "array")
-                if isinstance(value, int):
-                    return value
-                if isinstance(value, float):
-                    return int(value)
+                return modifier
+    return None
+
+
+def _floor_array_from_collection(curves_collection):
+    modifier = _first_curve_attributes_modifier(curves_collection)
+    if modifier is None:
+        return 1
+    value = gn_sockets._get_socket_value(modifier, "array")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
     return 1
+
+
+def _floor_visibility_from_collection(curves_collection):
+    modifier = _first_curve_attributes_modifier(curves_collection)
+    if modifier is None:
+        return True
+    value = gn_sockets._get_socket_value(modifier, "floor_visibility")
+    if value is None:
+        return True
+    return bool(value)
 
 
 def _floor_curves_sorted(floor_collection):
@@ -215,7 +257,7 @@ class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
             return {"CANCELLED"}
 
         building.is_utm_building = True
-        building.base_object = base_object
+        building.name = building_collection.name
         building.building_collection = building_collection
         building.floors_collection = floors_collection
         building.elements_collection = elements_collection
@@ -245,18 +287,25 @@ class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
                 source_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
                 floor.linked_ID = source_index_by_collection.get(source_collection, -1)
                 floor.array = 1
+                visibility = gn_sockets._get_socket_value(link_modifier, "floor_visibility")
+                floor.floor_visibility = True if visibility is None else bool(visibility)
                 continue
 
             floor.is_linked = False
             floor.instance_object = None
             floor.array = _floor_array_from_collection(curves_collection)
+            floor.floor_visibility = _floor_visibility_from_collection(curves_collection)
 
             for curve_index, curve_obj in enumerate(curve_objects):
                 curve = floor.curves.add()
+                curve.main_elements.element_type = "main_elements"
+                curve.corner_elements.element_type = "corner_elements"
                 curve.ID = curve_index
                 curve.floor_ID = floor_index
                 curve.curve_object = curve_obj
                 _sync_curve_from_modifiers(curve, curve_obj)
+
+            floor.active_curve_index = min(floor.active_curve_index, max(0, len(floor.curves) - 1))
 
         building.active_floor_index = 0
 
