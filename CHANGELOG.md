@@ -6,10 +6,13 @@
 ### Fixes
 * Object picker for `_pick_curve_object`** now rejects curves with no splines or splines with less than 2 control points.
 * **`sync_from_modifier_stack`** updated corresponding to changes in the property groups and addition of new segment `is_split` property.
+* Assets are always saved into an `ulteammate_assets` subfolder, even when using blender default user library location.
 
 ### Cleanup
 * Reverted the removal of `select_element_object` operator in element list. The icon appears again.
 
+<br>
+<br>
 
 ## Version 0.9.9 beta
 
@@ -32,6 +35,8 @@
 * Geo nodes: reworked utilities (AngleVector, CurveDeform, CurveNormal, Displacement, etc.) and generator groups (e.g. GenerateFenestration). Builder and Utility asset libraries updated (including main offset).
 * **Blender Extension** packaging via `blender_manifest.toml` (Superhive / Extensions platform); follow-up manifest fixes for registration and panel icon.
 
+<br>
+<br>
 
 ## Version 0.9.8 beta
 
@@ -47,6 +52,8 @@
 ### Cleanup
 * Builder GN asset library updated.
 
+<br>
+<br>
 
 ## Version 0.9.7 beta
 
@@ -62,6 +69,8 @@
 * **README.md** and **CHANGELOG.md** updated.
 * Utility GN asset library updated.
 
+<br>
+<br>
 
 ## Version 0.9.6 beta
 
@@ -78,6 +87,8 @@ Fixed a small bug in element settings.
 * Curve settings operator panel now shows the reaching height.
 * UI list for curves now shows reaching height.
 
+<br>
+<br>
 
 ## Version 0.9.5 beta:
 
@@ -95,6 +106,8 @@ Fixed a small bug in element settings.
 * Changed `Utilities` to `tility` in the asset library files.
 * Update function of `curve_segment` `_get_active_curve()` gets active curve. Active curve is not necessarily the curve that owns a segment. Adding one line in evaluate_building makes it so the the active floor is set by the curve's floor ID. Also added curve_ID property to segments.
 
+<br>
+<br>
 
 ## Version 0.9.4 beta:
 
@@ -111,6 +124,8 @@ Fixed a small bug in element settings.
 
 * Live Edit buttons now show continuous pressed state when on live edit, so that it is clear the user is in live edit mode.
 
+<br>
+<br>
 
 ## Version 0.9.3 beta:
 
@@ -118,6 +133,8 @@ Fixed a small bug in element settings.
 * Fixed bug with removing elements when there is only one element.
 * Updated `build-release.py` to find the parent folder regardless of the computer and drive the repository is on.
 
+<br>
+<br>
 
 ## Version 0.9.2 beta:
 
@@ -131,6 +148,8 @@ Fixed a small bug in element settings.
 * Asset library updated.
 * Replaced old icon with new ULTEAMMATE Builder icon.
 
+<br>
+<br>
 
 ## Version 0.9.1 beta:
 
@@ -146,6 +165,8 @@ Fixed a small bug in element settings.
 * On Geo Nodes side: Utility library updated. `CurveToSegments` can now split or skip on per point basis. 
 * Added .mcp file for blender - cursor. bridge
 
+<br>
+<br>
 
 ## Version 0.9.0 beta:
 

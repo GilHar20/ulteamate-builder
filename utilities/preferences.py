@@ -1,6 +1,6 @@
 import bpy
-
 from . import asset_library_setup as asset_library
+
 
 
 class UTMBUILDER_Preferences(bpy.types.AddonPreferences):
@@ -11,8 +11,7 @@ class UTMBUILDER_Preferences(bpy.types.AddonPreferences):
         name = "Asset Library Path",
         description = (
             "Folder for the ULTEAMMATE asset library."
-            "Uses this folder directly when set to the default bundled path; "
-            "otherwise files are stored in a ulteammate_assets subfolder"
+            "Files are stored in a ulteammate_assets subfolder."
         ),
         default = "",
     )
