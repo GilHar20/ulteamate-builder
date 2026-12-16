@@ -48,7 +48,7 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
 
         if item.array < 2:
             floor_settings = op_row.operator("utmbuilder.floor_settings", text = "", icon = 'PREFERENCES', emboss = False)
-            floor_settings.index = index
+            floor_settings.floor_index = index
             select_curve = op_row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
             select_curve.floor_index = index
             visibility_icon = 'HIDE_OFF' if item.floor_visibility else 'HIDE_ON'
@@ -59,7 +59,7 @@ class UTMBUILDER_UL_floor_list(bpy.types.UIList):
             icon = 'DISCLOSURE_TRI_DOWN' if item.show_array else 'DISCLOSURE_TRI_RIGHT'
             op_row.prop(item, "show_array", text = "", icon = icon, emboss = False)
             floor_settings = op_row.operator("utmbuilder.floor_settings", text = "", icon = 'PREFERENCES', emboss = False)
-            floor_settings.index = index
+            floor_settings.floor_index = index
             select_curve = op_row.operator("utmbuilder.select_floor_curves", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
             select_curve.floor_index = index
             visibility_icon = 'HIDE_OFF' if item.floor_visibility else 'HIDE_ON'
@@ -101,7 +101,10 @@ class UTMBUILDER_UL_curve_list(bpy.types.UIList):
         row = layout.row(align = True)
         icon = 'CHECKBOX_HLT' if item.is_selected else 'CHECKBOX_DEHLT'
         row.prop(item, "is_selected" ,text = "", icon = icon, emboss = False)
-        curve_name = item.curve_object.name if item.curve_object else "(none)"
+        if not item.curve_object:
+            row.label(text = "!No Curve Object Assigned!", icon = 'ERROR')
+            return
+        curve_name = item.curve_object.name
         row.label(text = curve_name, icon = 'CURVE_DATA')
 
         reaching_row = row.row()
@@ -113,12 +116,6 @@ class UTMBUILDER_UL_curve_list(bpy.types.UIList):
         curve_settings.curve_index = index
         curve_settings.mode = 'SINGLE'
 
-        #select_curve = row.operator("utmbuilder.select_curve_object", text = "", icon = 'RESTRICT_SELECT_OFF', emboss = False)
-        #select_curve.curve_index = index
-
-        #replace_curve = row.operator("utmbuilder.replace_curve_object", text = "", icon = 'DECORATE_OVERRIDE', emboss = False)
-        #replace_curve.index = index
-
 
 class UTMBUILDER_UL_segment_list(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
@@ -126,7 +123,7 @@ class UTMBUILDER_UL_segment_list(bpy.types.UIList):
 
         row = layout.row(align = True)
         row.prop(item, "is_selected" ,text = "", icon = icon, emboss = False)
-        row.prop(item, "element_ID", text = str(index))
+        row.prop(item, "element_index", text = str(index))
 
 
 class UTMBUILDER_UL_element_list(bpy.types.UIList):
@@ -139,7 +136,7 @@ class UTMBUILDER_UL_element_list(bpy.types.UIList):
         row.prop(item, "is_selected", text = "", icon = icon, emboss = False)
         
         if item.is_empty:
-            text = str(item.ID) + "Empty Element"
+            text = str(item.ID) + " Empty Element"
             icon = 'KEY_EMPTY1'
         else:
             obj_name = item.object.name if item.object else "(none)"
@@ -154,11 +151,11 @@ class UTMBUILDER_UL_element_list(bpy.types.UIList):
 
         select_object = row.operator("utmbuilder.select_element_object", text = "", icon = "RESTRICT_SELECT_OFF", emboss = False)
         select_object.element_type = item.element_type
-        select_object.index = index
+        select_object.element_index = index
 
         replace_object = row.operator("utmbuilder.replace_element_object", text = "", icon = "DECORATE_OVERRIDE", emboss = False)
         replace_object.element_type = item.element_type
-        replace_object.index = index
+        replace_object.element_index = index
 
 
 
@@ -181,11 +178,10 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
 
     def draw_header(self, context):
         layout = self.layout
-        
         title_row = layout.row()
         pcoll = icons.preview_collections.get("main")
         if pcoll:
-            title_row.label(text = "", icon_value = pcoll["panel_logo"].icon_id)
+            title_row.template_icon(icon_value=pcoll["panel_logo"].icon_id, scale=1.0)
 
     def draw_header_preset(self, context):
         layout = self.layout
@@ -280,20 +276,20 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         objects_move = objects_ops_column.column(align = True)
         move_down = objects_move.operator("utmbuilder.reorder_element", text = "", icon = 'EVENT_UP_ARROW')
         move_down.element_type = element_type
-        move_down.up_down = False
+        move_down.mode = 'DOWN'
 
         move_up = objects_move.operator("utmbuilder.reorder_element", text = "", icon = 'EVENT_DOWN_ARROW')
         move_up.element_type = element_type
-        move_up.up_down = True
+        move_up.mode = 'UP'
 
         select_column = layout.column(align = True)
         select_row = select_column.row(align = True)
         select_main = select_row.operator('utmbuilder.select_elements', text = "Select All", icon = 'CHECKBOX_HLT')
         select_main.mode = 'SELECT'
-        select_main.element_type = "main_elements"
+        select_main.element_type = element_type
         deselect_main = select_row.operator('utmbuilder.select_elements', text = "Deselect All", icon = 'CHECKBOX_DEHLT')
         deselect_main.mode = 'DESELECT'
-        deselect_main.element_type = "main_elements"
+        deselect_main.element_type = element_type
 
         elements_settings = select_column.operator("utmbuilder.element_settings", text = "Batch Elements Settings")
         elements_settings.element_type = element_type
@@ -333,6 +329,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
         if len(building.floors) <= 0:
             floors_column.label(text = "No floors added", icon = 'INFO')
+            return
 
         floors = building.floors
         floor_index = building.active_floor_index
@@ -347,11 +344,11 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         floors_ops_column.separator()
         floors_move = floors_ops_column.column(align = True)
         move_down = floors_move.operator("utmbuilder.reorder_floor", text = "", icon = 'EVENT_UP_ARROW')
-        move_down.up_down = True
+        move_down.mode = 'UP'
         move_down.floor_index = floor_index
 
         move_up = floors_move.operator("utmbuilder.reorder_floor", text = "", icon = 'EVENT_DOWN_ARROW')
-        move_up.up_down = False
+        move_up.mode = 'DOWN'
         move_up.floor_index = floor_index
 
         floors_ops_column.separator()
@@ -369,20 +366,20 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
             linked_column.label(text = "Refer to the floor" + str(active_floor.linked_ID) + "for settings")
             return
 
-        stack_floors_column = floors_box.column(align = True)
-        stack_row = stack_floors_column.row(align = True)
-        stack_floors = stack_row.operator("utmbuilder.stack_curve_object", text = "Stack Floors", icon = 'TRIA_DOWN_BAR')
-        stack_floors.property_to_stack = 'FLOORS'
-        stack_curves = stack_row.operator("utmbuilder.stack_curve_object", text = "Stack Floors & Curves", icon = 'TRIA_DOWN_BAR')
-        stack_curves.property_to_stack = 'CURVES'
+        stack_floors_grid = floors_box.grid_flow(row_major = False, columns = 2, align = True)
+        stack_floor = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack Current Floor", icon = 'TRIA_DOWN_BAR')
+        stack_floor.mode = 'CURRENTFLOOR'
+        stack_floors = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Floors", icon = 'TRIA_DOWN_BAR')
+        stack_floors.mode = 'ALLFLOORS'
+        stack_curves = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Curves", icon = 'TRIA_DOWN_BAR')
+        stack_curves.mode = 'ALLCURVES'
 
-        stack_row2 = stack_floors_column.row(align = True)
-        stack_floor = stack_row2.operator("utmbuilder.stack_curve_object", text = "Stack Floor Curves", icon = 'TRIA_DOWN_BAR')
-        stack_floor.property_to_stack = 'CURRENTFLOORCURVES'
-        stack_curve = stack_row2.operator("utmbuilder.stack_curve_object", text = "Snap Curve", icon = 'TRIA_DOWN_BAR')
-        stack_curve.property_to_stack = 'CURRENTCURVE'
-        flatten = stack_floors_column.operator("utmbuilder.stack_curve_object", text = "Flatten current Floor", icon = 'TRIA_DOWN_BAR')
-        flatten.property_to_stack = 'FLATTENFLOOR'
+        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
+        stack_curve.mode = 'CURRENTCURVE'
+        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
+        stack_curve.mode = 'CURRENTCURVEUP'
+        flatten = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Flatten current Floor", icon = 'TRIA_DOWN_BAR')
+        flatten.mode = 'FLATTENFLOOR'
 
 
         # CURVES:
@@ -421,6 +418,10 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_addremove.operator("utmbuilder.add_curve_object", text = "", icon = "ADD")
         curve_addremove.operator("utmbuilder.remove_curve_object", text = "", icon = "REMOVE")
 
+        curve_copy_coliumn = curves_column.column(align = True)
+        copy_curve = curve_copy_coliumn.operator("utmbuilder.copy_curve", text = "", icon = 'DUPLICATE')
+        copy_curve.curve_index = active_floor.active_curve_index
+
         select_column = curves_box.column(align = True)
         select_row = select_column.row(align = True)
         select_segments = select_row.operator('utmbuilder.select_curves', text = "Select All", icon = 'CHECKBOX_HLT')
@@ -457,12 +458,12 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
         if building.show_segments_grid == True and len(segments) > 0:
             grid = segments_list.grid_flow(row_major = True, columns = building.segments_grid_columns)
-            for segment in segments:
+            for index, segment in enumerate(segments):
                 icon = 'CHECKBOX_HLT' if segment.is_selected else 'CHECKBOX_DEHLT'
                 seg_row = grid.row(align = True)
                 seg_row.prop(segment, "is_selected", text = "", icon = icon)
                 segment_settings = seg_row.operator("utmbuilder.segment_settings", text = str(segment.ID), depress = segment.is_selected)
-                segment_settings.segment_index = segment.ID
+                segment_settings.segment_index = index
                 segment_settings.mode = 'SINGLE'
 
         select_column = segments_list.column(align = True)

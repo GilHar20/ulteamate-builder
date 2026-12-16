@@ -124,14 +124,14 @@ class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
 
 
 class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):   
-    def _clamp_active_element_index(self, context):
+    def _update_active_element_index(self, context):
         if self.active_element_index > len(self.objects) - 1:
             self.active_element_index = len(self.objects) - 1
 
-    group_element_type : bpy.props.StringProperty(
+    element_type : bpy.props.StringProperty(
         name = "Element Type",
         description = "What type of element is object used for",
-        default = ""
+        default = "main_elements"
     )
 
     objects : bpy.props.CollectionProperty(
@@ -145,7 +145,7 @@ class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):
         default = 0,
         min = 0,
         max = 10000,
-        update = _clamp_active_element_index
+        update = _update_active_element_index
     )
 
 
@@ -166,6 +166,13 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
     def _update_segment_ID(self, context):
         modifier = self._get_segment_modifier(context)
         gn_sockets._set_socket_value(modifier, "segment_index", self.ID)
+        curve = self._get_active_curve(context)
+        curve.curve_object.update_tag()
+        return
+
+    def _update_is_split(self, context):
+        modifier = self._get_segment_modifier(context)
+        gn_sockets._set_socket_value(modifier, "is_split", self.is_split)
         curve = self._get_active_curve(context)
         curve.curve_object.update_tag()
         return
@@ -246,6 +253,14 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
         default = 0,
         min = 0,
         max = 10000
+    )
+
+    is_split : bpy.props.BoolProperty(
+        name = "Is Split",
+        description = "Consider this segment as separated from previous." \
+        "If Off, the control point will not instance Corner Elements on it.",
+        default = True,
+        update = _update_is_split
     )
 
     spline_factor : bpy.props.FloatProperty(
@@ -553,7 +568,7 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
 
 
 class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
-    def _update_total_height(self, context):
+    def _update_array(self, context):
         for curve_pg in self.curves:
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
             gn_sockets._set_socket_value(modifier, "array", self.array)
@@ -561,8 +576,27 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         operators._calculate_floors_start_height(context, building.floors, False)
         return
 
+    def _update_maximum_height(self, context):
+        for curve_pg in self.curves:
+            modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            gn_sockets._set_socket_value(modifier, "maximum_height", self.maximum_height)
+            gn_sockets._set_socket_value(modifier, "array", self.array)
+        return
+    
+    def _update_floor_visibility(self, context):
+        if self.is_linked:
+            modifier = gn_sockets.link_floor_modifier(self.instance_object)
+            gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+            self.instance_object.update_tag()
+            return
+        for curve_pg in self.curves:
+            modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
+            curve_pg.curve_object.update_tag()
+        return
+    
     def _update_active_curve_index(self, context):
-        bpy.ops.utmbuilder.select_curve_object(curve_index = self.ID - 1)
+        bpy.ops.utmbuilder.select_curve_object(curve_index = self.active_curve_index)
 
     ID : bpy.props.IntProperty(
         name = "Floor ID",
@@ -593,7 +627,8 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
     floor_visibility : bpy.props.BoolProperty(
         name = "Floor Visibility",
         description = "Turn floor visibility on and off",
-        default = True
+        default = True,
+        update = _update_floor_visibility
     )
 
     array : bpy.props.IntProperty(
@@ -602,7 +637,7 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         default = 1,
         min = 1,
         max = 1000,
-        update = _update_total_height
+        update = _update_array
     )
 
     show_array : bpy.props.BoolProperty(
@@ -616,7 +651,8 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         description = "The height distane between the floor's lowest and heighst point, across all its curve object's heights",
         default = 0,
         min = 0.0,
-        max = 10000.0
+        max = 10000.0,
+        update = _update_maximum_height
     )
 
     total_height : bpy.props.FloatProperty(

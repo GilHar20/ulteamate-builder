@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text eol=lf
+
+# Binaries must not get line-ending conversion. A single CRLF inside a
+# .blend makes Git report a false local edit and refuse to pull.
+*.blend binary -eol
+*.png binary -eol
+*.pyc binary -eol

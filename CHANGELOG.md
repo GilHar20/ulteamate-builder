@@ -1,3 +1,89 @@
+## Version 1.0.1
+
+### Changes
+* Added `UTM.Builder_GlassPane_MAT` and `UTM.Builder_GlassPane_SN` to help users with creating glass assets.
+
+### Fixes
+* Fixed bug with deformation on curves, causing faces to flip their normal inwards.
+* Fixed bug with deformation on curves, skewing the buiding's corners.
+
+<br>
+<br>
+
+## Version 1.0.0
+
+### Changes
+* A new **`copy_curve`** operator added; duplicates a curve on the same floor, with curve object and all properites.
+
+### Fixes
+* Object picker for `_pick_curve_object`** now rejects curves with no splines or splines with less than 2 control points.
+* **`sync_from_modifier_stack`** updated corresponding to changes in the property groups and addition of new segment `is_split` property.
+* Assets are always saved into an `ulteammate_assets` subfolder, even when using blender default user library location.
+
+### Cleanup
+* Reverted the removal of `select_element_object` operator in element list. The icon appears again.
+
+<br>
+<br>
+
+## Version 0.9.9 beta
+
+### Changes
+* **Main offset** on curves offsets the spline and affects element distribution along the curve.
+* Per-segment **is_split**: segments can stay unsplit (joined to the previous segment) while control points still shape the curve.
+* Renamed from `merge_segments` to **`copy_segment_settings`**. `merge_segments` now copies settings to the previous or next segment.
+* **Copy from Previous** / **Copy to Next** buttons in the segment settings dialog.
+* `is_split` is controlled separately via `segment_settings` operator.
+* **`stack_curve_object`**: new mode to snap the active curve upward; stacking logic integrated with floor height calculation.
+
+### Fixes
+* `_calculate_floors_start_height` accounts for individually stacked curves when computing floor `maximum_height`; `maximum_height` updates the CurveAttributes modifier correctly.
+* Bugs and typos in `resolve_building_object` (including element list indexing).
+* Segment settings dialog uses the opened segment’s index, not always the curve’s active segment.
+* **`reorder_floor`** identifies the linked source floor by `linked_ID`, not by matching collections.
+* **`link_floor`** does nothing when the building has no floors.
+
+### Cleanup
+* Geo nodes: reworked utilities (AngleVector, CurveDeform, CurveNormal, Displacement, etc.) and generator groups (e.g. GenerateFenestration). Builder and Utility asset libraries updated (including main offset).
+* **Blender Extension** packaging via `blender_manifest.toml` (Superhive / Extensions platform); follow-up manifest fixes for registration and panel icon.
+
+<br>
+<br>
+
+## Version 0.9.8 beta
+
+### Fixes
+* Adding a curve no longer pushes `active_curve_index` out of range.
+* `_update_active_curve_index` calls `select_curve_object` with `active_curve_index`, not the curve `ID`.
+* Deleting all curve geometry no longer crashes Blender; segment reassignment aborts when geometry is empty.
+* Segment settings are not rebuilt when the control-point count is unchanged.
+* **Add elements** assigns `up_stretched` and `correct_uv` so the first **Refresh** does not overwrite them; adding elements runs `evaluate_building`.
+* Geo nodes: `random_index` affects element selection again; UI shows **Random Seed** (not “Random Index”).
+* Floor visibility works again for regular and linked floors.
+
+### Cleanup
+* Builder GN asset library updated.
+
+<br>
+<br>
+
+## Version 0.9.7 beta
+
+### Fixes
+* Batch settings for curves, segments, and elements use distinct labels (**Batch Curves Settings**, **Batch Segments Settings**, **Batch Elements Settings**).
+* Batch curve, segment, and element settings abort with a message when nothing is selected.
+* Settings operators’ `invoke()` handlers return `{"FINISHED"}` consistently.
+* Empty elements show the empty icon in the element list.
+
+### Cleanup
+* New flat-color sidebar icon.
+* **DOCUMENTATION.md** added (concepts, workflow, and interface reference).
+* **README.md** and **CHANGELOG.md** updated.
+* Utility GN asset library updated.
+
+<br>
+<br>
+
 ## Version 0.9.6 beta
 
 ### Changes
@@ -13,6 +99,8 @@ Fixed a small bug in element settings.
 * Curve settings operator panel now shows the reaching height.
 * UI list for curves now shows reaching height.
 
+<br>
+<br>
 
 ## Version 0.9.5 beta:
 
@@ -30,6 +118,8 @@ Fixed a small bug in element settings.
 * Changed `Utilities` to `tility` in the asset library files.
 * Update function of `curve_segment` `_get_active_curve()` gets active curve. Active curve is not necessarily the curve that owns a segment. Adding one line in evaluate_building makes it so the the active floor is set by the curve's floor ID. Also added curve_ID property to segments.
 
+<br>
+<br>
 
 ## Version 0.9.4 beta:
 
@@ -46,6 +136,8 @@ Fixed a small bug in element settings.
 
 * Live Edit buttons now show continuous pressed state when on live edit, so that it is clear the user is in live edit mode.
 
+<br>
+<br>
 
 ## Version 0.9.3 beta:
 
@@ -53,6 +145,8 @@ Fixed a small bug in element settings.
 * Fixed bug with removing elements when there is only one element.
 * Updated `build-release.py` to find the parent folder regardless of the computer and drive the repository is on.
 
+<br>
+<br>
 
 ## Version 0.9.2 beta:
 
@@ -66,6 +160,8 @@ Fixed a small bug in element settings.
 * Asset library updated.
 * Replaced old icon with new ULTEAMMATE Builder icon.
 
+<br>
+<br>
 
 ## Version 0.9.1 beta:
 
@@ -81,6 +177,8 @@ Fixed a small bug in element settings.
 * On Geo Nodes side: Utility library updated. `CurveToSegments` can now split or skip on per point basis. 
 * Added .mcp file for blender - cursor. bridge
 
+<br>
+<br>
 
 ## Version 0.9.0 beta:
 
