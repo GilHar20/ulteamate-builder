@@ -1,3 +1,15 @@
+## Version 1.0.1
+
+### Changes
+* Added `UTM.Builder_GlassPane_MAT` and `UTM.Builder_GlassPane_SN` to help users with creating glass assets.
+
+### Fixes
+* Fixed bug with deformation on curves, causing faces to flip their normal inwards.
+* Fixed bug with deformation on curves, skewing the buiding's corners.
+
+<br>
+<br>
+
 ## Version 1.0.0
 
 ### Changes
