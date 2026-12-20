@@ -1,3 +1,15 @@
+## Version 1.0.2
+
+### Changes
+* Added the ability to poke faces in the `UTM.Builder_GeneratePanels_GN` modifier.
+
+### Fixes
+* Fixed critical bug with linking node group to a file. The addons is now an extension and is based on `blender_manifest.toml`, and does not have the `bl_info` anymore.
+* Fixed bug with `UTM.Utility_Solidify_GN` modifier, not merging original faces with the newly extruded faces.
+
+<br>
+<br>
+
 ## Version 1.0.1
 
 ### Changes

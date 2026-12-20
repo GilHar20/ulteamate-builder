@@ -5,7 +5,7 @@ from .asset_library_setup import resolve_asset_library_directory
 
 
 def _addon_preferences():
-    root = __name__.split(".")[0]
+    root = __package__.rpartition(".")[0]
     return bpy.context.preferences.addons[root].preferences
 
 
