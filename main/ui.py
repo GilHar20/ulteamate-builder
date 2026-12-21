@@ -331,9 +331,11 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
             floors_column.label(text = "No floors added", icon = 'INFO')
             return
 
-        floors = building.floors
-        floor_index = building.active_floor_index
-        active_floor = floors[floor_index]
+        resolve_floor = resolve._resolve_floor(building)
+        if resolve_floor[0] is None:
+            floors_column.label(text = "No valid floor selected", icon = 'INFO')
+            return
+        floors, floor_index, active_floor = resolve_floor
 
         floors_ops_column = floors_row.column()
 
@@ -374,16 +376,14 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         stack_curves = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Curves", icon = 'TRIA_DOWN_BAR')
         stack_curves.mode = 'ALLCURVES'
 
-        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
-        stack_curve.mode = 'CURRENTCURVE'
-        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
-        stack_curve.mode = 'CURRENTCURVEUP'
+
         flatten = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Flatten current Floor", icon = 'TRIA_DOWN_BAR')
         flatten.mode = 'FLATTENFLOOR'
 
 
         # CURVES:
         curves_box = layout.box()
+        #curves_box.label(text = str(active_floor.maximum_height + active_floor.start_height))
 
         curves_column = curves_box.column()
         curves_label_row = curves_column.row()
@@ -418,6 +418,8 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_addremove.operator("utmbuilder.add_curve_object", text = "", icon = "ADD")
         curve_addremove.operator("utmbuilder.remove_curve_object", text = "", icon = "REMOVE")
 
+        curve_addremove.separator()
+
         curve_copy_coliumn = curves_column.column(align = True)
         copy_curve = curve_copy_coliumn.operator("utmbuilder.copy_curve", text = "", icon = 'DUPLICATE')
         copy_curve.curve_index = active_floor.active_curve_index
@@ -433,13 +435,21 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_settings.curve_index = active_floor.active_curve_index
         curve_settings.mode = 'BATCH'
 
+        stack_curves_grid = curves_box.grid_flow(row_major = False, columns = 2, align = True)
+        stack_curve = stack_curves_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
+        stack_curve.mode = 'CURRENTCURVE'
+        stack_curve = stack_curves_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
+        stack_curve.mode = 'CURRENTCURVEUP'
+
         if len(active_floor.curves) <= 0:
             curves_column.label(text = "No curves added", icon = 'INFO')
             return
 
-        curves = active_floor.curves
-        curve_index = active_floor.active_curve_index
-        active_curve = curves[curve_index]
+        resolve_curve = resolve._resolve_curve(active_floor)
+        if resolve_curve[0] is None:
+            curves_column.label(text = "No valid curve selected", icon = 'INFO')
+            return
+        _, _, active_curve = resolve_curve
 
 
         # SEGMENTS:

@@ -364,16 +364,11 @@ class UTMBUILDER_OT_reorder_floor(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
-        resolve_floor = resolve._resolve_floor(building)
+        resolve_floor = resolve._resolve_floor(building, self.floor_index)
         if resolve_floor[0] is None:
-            self.report({"ERROR"}, "No floors")
+            self.report({"ERROR"}, "No valid floor selected")
             return {"CANCELLED"}
-        floors, _, _ = resolve_floor
-        floor = floors[self.floor_index]
-
-        if floor.is_linked and floor.ID -1 == floor.linked_ID:
-            self.report({"ERROR"}, "Linked floor cannot be lower in the list than its source floor")
-            return{"CANCELLED"}            
+        floors, _, floor = resolve_floor
 
         if self.floor_index == 0 and self.mode == 'DOWN':
             self.report({"INFO"}, "Floor is the first item in the list")
@@ -393,6 +388,10 @@ class UTMBUILDER_OT_reorder_floor(bpy.types.Operator):
             pushed_floor.curves_collection.name = building.name + "_Floor" + str(pushed_floor.ID)
             building.active_floor_index = self.floor_index + 1
             building.active_floor_index = min(building.active_floor_index, max(0, len(building.floors) - 1))
+
+        elif floor.is_linked and floor.ID -1 == floor.linked_ID:
+            self.report({"ERROR"}, "Linked floor cannot be lower in the list than its source floor")
+            return{"CANCELLED"}        
         else:
             floors.move(self.floor_index, self.floor_index - 1)
             moved_floor = floors[self.floor_index - 1]
@@ -405,6 +404,7 @@ class UTMBUILDER_OT_reorder_floor(bpy.types.Operator):
             building.active_floor_index = min(building.active_floor_index, max(0, len(building.floors) - 1))
 
         _renumber_floors(building, floors)
+        bpy.ops.utmbuilder.stack_curve_object(mode='ALLFLOORS')
 
         return {"FINISHED"}
 
@@ -435,20 +435,17 @@ class UTMBUILDER_OT_select_floor_curves(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
-        resolve_floor = resolve._resolve_floor(building)
+        floor_index = None if self.floor_index == -1 else self.floor_index
+        resolve_floor = resolve._resolve_floor(building, floor_index)
         if resolve_floor[0] is None:
-            self.report({"INFO"}, "No floors in building")
+            self.report({"INFO"}, "No valid floor selected")
             return {"CANCELLED"}
         floors, active_floor_index, floor = resolve_floor
-        if self.floor_index != -1:
-            active_floor_index = self.floor_index
-            floor = floors[self.floor_index]
 
         if floor.is_linked == True:
             if floor.instance_object is None:
                 self.report({"ERROR"}, "Linked floor has no instance object")
                 return {"CANCELLED"}
-            bpy.ops.object.select_all(action = 'DESELECT')
             all_curves_collections = [floor.curves_collection for floor in floors]
             link_modifier = gn_sockets.link_floor_modifier(floor.instance_object)
             curves_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
@@ -460,6 +457,10 @@ class UTMBUILDER_OT_select_floor_curves(bpy.types.Operator):
             floor = floors[matching_index]
             curves = floor.curves
             curve_objects = [curve for curve in curves if curve.curve_object is not None]
+            if len(curve_objects) == 0:
+                self.report({'INFO'}, "Source floor has no curve objects assigned")
+                return {"CANCELLED"}
+            bpy.ops.object.select_all(action = 'DESELECT')
             self._select_set(context, curve_objects)
             self.report({"INFO"}, "Floor is linked. Selected the curves of the source floor")
             return{"FINISHED"}
@@ -552,8 +553,9 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
         gn_sockets._set_socket_value(curve_attributes, "floor_visibility", active_floor.floor_visibility)
 
         _renumber_floors(building, floors)
-
-        bpy.ops.utmbuilder.evaluate_building()
+        bpy.ops.utmbuilder.stack_curve_object(mode='ALLFLOORS')
+        #operators._calculate_floors_start_height(context, floors, False)
+        #bpy.ops.utmbuilder.evaluate_building()
 
         massage = "Created link fron floor " + str(source_floor.ID)
         if source_floor.is_linked == True:
@@ -587,12 +589,11 @@ class UTMBUILDER_OT_copy_floor(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
-        resolve_floor = resolve._resolve_floor(building)
+        resolve_floor = resolve._resolve_floor(building, self.floor_index)
         if resolve_floor[0] is None:
-            self.report({"ERROR"}, "No floors")
+            self.report({"ERROR"}, "No valid floor selected")
             return {"CANCELLED"}
-        floors, _, _ = resolve_floor
-        current_floor = floors[self.floor_index]
+        floors, _, current_floor = resolve_floor
 
         if self.mode == 'REALIZE':
             instance_object = current_floor.instance_object
@@ -673,10 +674,11 @@ class UTMBUILDER_OT_floor_settings(bpy.types.Operator):
             return {"FINISHED"}
         _, building = resolved
 
-        resolve_floor = resolve._resolve_floor(building)
+        resolve_floor = resolve._resolve_floor(building, self.floor_index)
         if resolve_floor[0] is None:
-            return {"FINISHED"}
-        floor = resolve_floor[0][self.floor_index]
+            self.report({"WARNING"}, "No valid floor selected")
+            return {"CANCELLED"}
+        _, _, floor = resolve_floor
 
         title = building.name + ", Floor " + str(floor.ID)
         return context.window_manager.invoke_props_dialog(self, title = title)
@@ -687,10 +689,10 @@ class UTMBUILDER_OT_floor_settings(bpy.types.Operator):
             return
         _, building = resolved
 
-        resolve_floor = resolve._resolve_floor(building)
+        resolve_floor = resolve._resolve_floor(building, self.floor_index)
         if resolve_floor[0] is None:
             return
-        floor = resolve_floor[0][self.floor_index]
+        _, _, floor = resolve_floor
 
         layout = self.layout
         property_column = layout.column(align = True)
@@ -821,27 +823,25 @@ class UTMBUILDER_OT_remove_curve_object(bpy.types.Operator):
         if resolve_floor[0] is None:
             self.report({"ERROR"}, "No floors")
             return {"CANCELLED"}
-        _, active_floor_index, floor = resolve_floor
+        _, _, floor = resolve_floor
 
         resolve_curve = resolve._resolve_curve(floor)
         if resolve_curve[0] is None:
             self.report({"WARNING"}, "No curve rows to remove")
             floor.active_curve_index = 0
             return {"CANCELLED"}
-        _, active_curve_index, active_curve = resolve_curve
+        curves, active_curve_index, active_curve = resolve_curve
         curve_obj = active_curve.curve_object
 
         if curve_obj is None:
             self.report({"WARNING"}, "No curve object to remove. Deleting empty curve")
             curves.remove(floor.active_curve_index)
             floor.active_curve_index = min(active_curve_index, max(0, len(curves) - 1))
-            return {"CANCELLED"}
+            return {"FINISHED"}
 
         curve_obj.modifiers.clear()
 
-        _unlink_curve_from_floor_collection(
-            curve_obj, floor, context.scene.collection,
-        )
+        _unlink_curve_from_floor_collection(curve_obj, floor, context.scene.collection)
         _parent_curve_to_building(curve_obj, base_object, parent=False)
 
         curves.remove(floor.active_curve_index)
@@ -886,7 +886,11 @@ class UTMBUILDER_OT_replace_curve_object(bpy.types.Operator):
             return {"CANCELLED"}
         _, _, floor = resolve_floor
 
-        curve = floor.curves[self.curve_index]
+        resolve_curve = resolve._resolve_curve(floor, self.curve_index)
+        if resolve_curve[0] is None:
+            self.report({"ERROR"}, "No valid curve selected")
+            return {"CANCELLED"}
+        _, _, curve = resolve_curve
         curve_obj = curve.curve_object
         if curve_obj is None:
             self.report({"ERROR"}, "Curve row has no curve object")
@@ -944,37 +948,41 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
         default = 'ALLFLOORS'
     )
 
-    def _set_cruve_location_z(self, context, curve, curves_sorted, up: bool = False):
-        sorted_index = curves_sorted.index(curve)
+    def _set_cruve_location_z(self, context, curve, curves, floor, up: bool = False):
         current_curve = curve.curve_object
         if current_curve is None:
             return
-        if len(curves_sorted) < 2:
-            return
 
-        if sorted_index == 0 and not up:
-            target_curve = curves_sorted[sorted_index + 1]
-        elif not up:
-            target_curve = curves_sorted[sorted_index - 1]
+        heights = [floor.start_height]
+        for c in curves:
+            if c == curve or c.curve_object is None:
+                continue
+            heights.append(c.curve_object.location.z)
+            heights.append(c.curve_object.location.z + c.height)
 
-        if sorted_index == len(curves_sorted)-1 and up:
-            target_curve = curves_sorted[sorted_index - 1]
-        elif up:
-            target_curve = curves_sorted[sorted_index + 1]
+        snap_heights = {}
+        for h in heights:
+            for z in (h, h - curve.height):
+                snap_heights.setdefault(round(z, 2), z)
 
-        # If not up (down)
-        if current_curve.location.z <= target_curve.curve_object.location.z + target_curve.height and not up:
-            current_curve.location.z = target_curve.curve_object.location.z
-            return
-        elif not up:
-            current_curve.location.z = target_curve.curve_object.location.z + target_curve.height
-            return
+        current_z = round(current_curve.location.z, 2)
 
-        # If up
-        if current_curve.location.z < target_curve.curve_object.location.z and up:
-            current_curve.location.z = target_curve.curve_object.location.z
-        elif current_curve.location.z >= target_curve.curve_object.location.z and up:
-            current_curve.location.z = target_curve.curve_object.location.z + target_curve.height
+        if up:
+            higher = [k for k in snap_heights if k > current_z]
+            if not higher:
+                self.report({"INFO"}, "Curve is already the highest in the floor")
+                return {"FINISHED"}
+            current_curve.location.z = snap_heights[min(higher)]
+
+        elif current_curve.location.z == floor.start_height and not up:
+            self.report({"INFO"}, "Curve is already the lowest in the floor")
+            return {"FINISHED"}
+        else:
+            lower = [k for k in snap_heights if k < current_z]
+            if not lower:
+                self.report({"INFO"}, "Curve is already the lowest in the floor")
+                return {"FINISHED"}
+            current_curve.location.z = snap_heights[max(lower)]
         return
 
     def execute(self, context):
@@ -988,7 +996,7 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
         if resolve_floor[0] is None:
             self.report({"ERROR"}, "No floors")
             return {"CANCELLED"}
-        _, active_floor_index, active_floor = resolve_floor
+        floors, _, active_floor = resolve_floor
 
         curves = active_floor.curves
         curves_with_objects = [c for c in curves if c.curve_object is not None]
@@ -1005,37 +1013,29 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
                 return {"CANCELLED"}
             _, _, active_curve = resolve_curve
 
-        curves_sorted = sorted(
-            curves_with_objects,
-            key=lambda c: c.curve_object.location.z + c.height,
-        )
-
         if self.mode == 'ALLFLOORS':
-            operators._calculate_floors_start_height(context, resolve_floor[0], False)
+            operators._calculate_floors_start_height(context, floors, False)
             return {"FINISHED"}
 
         if self.mode == 'ALLCURVES':
-            operators._calculate_floors_start_height(context, resolve_floor[0], True)
+            operators._calculate_floors_start_height(context, floors, True)
             return {"FINISHED"}
 
         if self.mode == 'CURRENTFLOOR':
             for curve in curves_with_objects:
-                self._set_cruve_location_z(context, curve, curves_sorted)
-            #operators._calculate_floors_start_height(context, floors, False)
-            #return {"FINISHED"}
+                self._set_cruve_location_z(context, curve, curves_with_objects, active_floor)
         
         if self.mode == 'CURRENTCURVE':
-            self._set_cruve_location_z(context, active_curve, curves_sorted)
-            #return {"FINISHED"}
+            self._set_cruve_location_z(context, active_curve, curves_with_objects, active_floor)
+            operators._calculate_floors_start_height(context, floors, False)
 
         if self.mode == 'CURRENTCURVEUP':
-            self._set_cruve_location_z(context, active_curve, curves_sorted, True)
-            #return {"FINISHED"}
+            self._set_cruve_location_z(context, active_curve, curves_with_objects, active_floor, True)
+            operators._calculate_floors_start_height(context, floors, False)
 
         if self.mode == 'FLATTENFLOOR':
             for curve in curves_with_objects:
                 curve.curve_object.location.z = active_floor.start_height
-            #return {"FINISHED"}
 
         if len(curves_with_objects) > 0:
             curves_sorted = sorted(curves_with_objects, key=lambda c: c.curve_object.location.z)
@@ -1129,7 +1129,12 @@ class UTMBUILDER_OT_select_curve_object(bpy.types.Operator):
             return {"CANCELLED"}
         _, _, active_floor = resolve_floor
 
-        curve = active_floor.curves[self.curve_index]
+        curve_index = None if self.curve_index == -1 else self.curve_index
+        resolve_curve = resolve._resolve_curve(active_floor, curve_index)
+        if resolve_curve[0] is None:
+            self.report({"ERROR"}, "No valid curve selected")
+            return {"CANCELLED"}
+        _, _, curve = resolve_curve
         curve_obj = curve.curve_object
         if curve_obj is None:
             self.report({"ERROR"}, "Curve row has no curve object")
@@ -1263,7 +1268,11 @@ class UTMBUILDER_OT_curve_settings(bpy.types.Operator):
             return {"FINISHED"}
         _, _, active_floor = resolve_floor
 
-        curve = active_floor.curves[self.curve_index]
+        resolve_curve = resolve._resolve_curve(active_floor, self.curve_index)
+        if resolve_curve[0] is None:
+            self.report({"WARNING"}, "No valid curve selected")
+            return {"CANCELLED"}
+        _, _, curve = resolve_curve
 
         if self.mode == 'SINGLE':
             curve.is_selected = True
@@ -1292,7 +1301,10 @@ class UTMBUILDER_OT_curve_settings(bpy.types.Operator):
             return
         _, _, active_floor = resolve_floor
 
-        curve = active_floor.curves[self.curve_index]
+        resolve_curve = resolve._resolve_curve(active_floor, self.curve_index)
+        if resolve_curve[0] is None:
+            return
+        _, _, curve = resolve_curve
         if self.mode == 'BATCH':
             selected_curves = [c for c in active_floor.curves if c.is_selected]
             if len(selected_curves) == 0:
@@ -1610,11 +1622,11 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return {"FINISHED"}
         _, _, active_curve = resolve_curve
 
-        resolve_segment = resolve._resolve_segment(active_curve)
+        resolve_segment = resolve._resolve_segment(active_curve, self.segment_index)
         if resolve_segment[0] is None:
-            return {"FINISHED"}
-        segments, _, _ = resolve_segment
-        active_segment = segments[self.segment_index]
+            self.report({"WARNING"}, "No valid segment selected")
+            return {"CANCELLED"}
+        _, _, active_segment = resolve_segment
 
         if self.mode == 'SINGLE':
             active_segment.is_selected = True
@@ -1647,11 +1659,10 @@ class UTMBUILDER_OT_segment_settings(bpy.types.Operator):
             return
         _, _, active_curve = resolve_curve
 
-        resolve_segment = resolve._resolve_segment(active_curve)
+        resolve_segment = resolve._resolve_segment(active_curve, self.segment_index)
         if resolve_segment[0] is None:
             return
-        segments, _, _ = resolve_segment
-        active_segment = segments[self.segment_index]
+        _, _, active_segment = resolve_segment
 
         if self.mode == 'BATCH':
             selected_segments = [seg for seg in active_curve.segments if seg.is_selected]
@@ -1723,13 +1734,12 @@ class UTMBUILDER_OT_add_elements(bpy.types.Operator):
         default = True,
     )
 
-    def _add_curve_element(self, curve, collection, curve_elements_gn):
+    def _add_curve_element(self, curve, element, obj, curve_elements_gn):
+        """Create the CurveElements modifier for element at its position in the stack."""
         curve_object = curve.curve_object
-        element = collection.objects[collection.active_element_index]
         position = element.ID
         if self.element_type == "corner_elements":
             position += len(getattr(curve, "main_elements").objects)
-        obj = element.object
 
         curve_element = curve_object.modifiers.new(name = "UTM.Builder_CurveElements_GN", type = "NODES")
         curve_element.node_group = curve_elements_gn
@@ -1770,59 +1780,57 @@ class UTMBUILDER_OT_add_elements(bpy.types.Operator):
             self.report({"ERROR"}, "Active curve has no curve object")
             return {"CANCELLED"}
 
-        collection = getattr(curve, self.element_type)
-        active_index = collection.active_element_index if len(collection.objects) > 0 else -1
+        elements_group = getattr(curve, self.element_type, None)
+        if elements_group is None:
+            self.report({"ERROR"}, "Invalid element type")
+            return {"CANCELLED"}
+        active_element_index = elements_group.active_element_index if len(elements_group.objects) > 0 else -1
 
         wm = context.window_manager
 
-        # CASE is set to empty
-        if self.is_empty == True:
-            wm.utmbuilder_select_object = None
-            new_element = collection.objects.add()
-            new_element.is_empty = self.is_empty
-            collection.objects.move(len(collection.objects) - 1, active_index + 1)
-            collection.active_element_index += 1
+        selected_object = None
+        if self.is_empty == False:
+            selected_object, error = _pick_mesh_object(wm)
+            if error:
+                self.report({"ERROR"}, error)
+                return {"CANCELLED"}
+            if selected_object is None:
+                wm.utmbuilder_select_object = None
+                self.report({"WARNING"}, "No object provided, Element not added")
+                return {"CANCELLED"}
 
-            for obj_index, obj in enumerate(collection.objects):
-                obj.ID = obj_index
-            
-            self._add_curve_element(curve, collection, curve_elements_gn[0])
+            existing_objects = [element.object for element in elements_group.objects]
+            if selected_object in existing_objects:
+                self.report({"ERROR"}, "Object already assigned to the curve! Cannot be assigned twice.")
+                return {"CANCELLED"}
+
+        elements_group.objects.add()
+        insert_at = min(active_element_index + 1, len(elements_group.objects) - 1)
+        elements_group.objects.move(len(elements_group.objects) - 1, insert_at)
+        elements_group.active_element_index = insert_at
+        new_element = elements_group.objects[elements_group.active_element_index]
+        for element_index, element in enumerate(elements_group.objects):
+            element.ID = element_index
+
+        self._add_curve_element(curve, new_element, selected_object, curve_elements_gn[0])
+
+        new_element.host_curve = curve.curve_object
+        new_element.element_type = self.element_type
+        new_element.is_empty = self.is_empty
+        new_element.empty_bounds = self.empty_bounds
+        new_element.up_stretched = self.up_stretched
+        new_element.correct_uv = self.correct_uv
+        if selected_object is not None:
+            new_element.object = selected_object
+
+        wm.utmbuilder_select_object = None
+
+        if self.is_empty == True:
             curve.curve_object.update_tag()
             self.report({"INFO"}, "Added Empty Element")
             return {"FINISHED"}
 
-        # CASE element is not empty
-        selected_object, error = _pick_mesh_object(wm)
-        if error:
-            self.report({"ERROR"}, error)
-            return {"CANCELLED"}
-        if selected_object is None:
-            wm.utmbuilder_select_object = None
-            self.report({"WARNING"}, "No object provided, Element not added")
-            return {"CANCELLED"}
-
-        existing_objects = [obj.object for obj in collection.objects]
-        if selected_object in existing_objects:
-            self.report({"ERROR"}, "Object already assigned to the curve! Cannot be assigned twice.")
-            return {"CANCELLED"}
-
-        new_element = collection.objects.add()
-        new_element.object = selected_object
-        new_element.host_curve = curve.curve_object
-        new_element.element_type = self.element_type
-        new_element.is_empty = self.is_empty
-        new_element.up_stretched = self.up_stretched
-        new_element.correct_uv = self.correct_uv
-        collection.objects.move(len(collection.objects) - 1, active_index + 1)
-        collection.active_element_index += 1
-
-        for obj_index, obj in enumerate(collection.objects):
-            obj.ID = obj_index
-
-        self._add_curve_element(curve, collection, curve_elements_gn[0])
-
         bpy.ops.utmbuilder.evaluate_building()
-        wm.utmbuilder_select_object = None
         curve.curve_object.update_tag()
         self.report({"INFO"}, "Added Element")
 
@@ -1886,17 +1894,15 @@ class UTMBUILDER_OT_remove_element(bpy.types.Operator):
                               and "UTM.Builder_CurveElements_GN" in modifier.name 
                               and gn_sockets._get_socket_value(modifier, "element_type") == self.element_type]
 
-        self.report({"INFO"}, str(len(assigned_modifiers)))
-
-        elements_group.active_element_index = min(elements_group.active_element_index, max(0, len(elements_group.objects) - 1))
         if active_element_index >= len(assigned_modifiers):
             self.report({"ERROR"}, "Modifier stack out of sync with element list")
             return {"CANCELLED"}
         host_curve.modifiers.remove(assigned_modifiers[active_element_index])
         elements_group.objects.remove(active_element_index)
+        
+        elements_group.active_element_index = min(elements_group.active_element_index, max(0, len(elements_group.objects) - 1))
         for obj_index,obj in enumerate(elements_group.objects):
             obj.ID = obj_index
-
         return {"FINISHED"}
     
 
@@ -2012,8 +2018,11 @@ class UTMBUILDER_OT_replace_element_object(bpy.types.Operator):
             return {"CANCELLED"}
         _, _, curve = resolve_curve
 
-        collection = getattr(curve, self.element_type)
-        selected_element = collection.objects[self.element_index]
+        resolve_elements = resolve._resolve_elements(curve, self.element_type, self.element_index)
+        if resolve_elements[0] is None:
+            self.report({"ERROR"}, "No valid element selected")
+            return {"CANCELLED"}
+        _, _, selected_element = resolve_elements
 
         if selected_element.is_empty == True:
             self.report({"INFO"}, "Selected element is set as 'Empty'. Please disable 'Empty' and select a viable object")
@@ -2073,8 +2082,10 @@ class UTMBUILDER_OT_replace_element_object(bpy.types.Operator):
             return
         _, _, active_curve = resolve_curve
 
-        elements_group = getattr(active_curve, self.element_type)
-        selected_element = elements_group.objects[self.element_index]
+        resolve_elements = resolve._resolve_elements(active_curve, self.element_type, self.element_index)
+        if resolve_elements[0] is None:
+            return
+        _, _, selected_element = resolve_elements
 
         layout = self.layout
         if selected_element.is_empty == True:
@@ -2227,10 +2238,11 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
             return {"CANCELLED"}
         _, _, active_curve = resolve_curve
 
-        elements_group = getattr(active_curve, self.element_type)
-        if self.element_index < 0 or self.element_index >= len(elements_group.objects):
+        resolve_elements = resolve._resolve_elements(active_curve, self.element_type, self.element_index)
+        if resolve_elements[0] is None:
             self.report({"ERROR"}, "Invalid element ID")
             return {"FINISHED"}
+        elements_group, _, _ = resolve_elements
 
         if self.mode == 'SINGLE':
             self.element_index = -1
@@ -2268,9 +2280,12 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
             return {"FINISHED"}
         _, _, active_curve = resolve_curve
 
-        elements_group = getattr(active_curve, self.element_type)
+        resolve_elements = resolve._resolve_elements(active_curve, self.element_type, self.element_index)
+        if resolve_elements[0] is None:
+            self.report({"WARNING"}, "No valid element selected")
+            return {"CANCELLED"}
+        elements_group, _, element = resolve_elements
         elements = elements_group.objects
-        element = elements[self.element_index]
 
         if self.mode == 'SINGLE':
             element.is_selected = True
@@ -2304,8 +2319,10 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
             return
         _, _, active_curve = resolve_curve
 
-        elements_group = getattr(active_curve, self.element_type)
-        selected_element = elements_group.objects[self.element_index]
+        resolve_elements = resolve._resolve_elements(active_curve, self.element_type, self.element_index)
+        if resolve_elements[0] is None:
+            return
+        elements_group, _, selected_element = resolve_elements
         elements = elements_group.objects
         if self.mode == 'BATCH':
             selected_segments = [el for el in elements if el.is_selected]

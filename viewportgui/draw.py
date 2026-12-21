@@ -37,11 +37,10 @@ def get_active_curve():
         return None
     _, building = resolved
 
-    floor = building.floors[building.active_floor_index]
-    if len(floor.curves) == 0:
+    floor = resolve._resolve_floor(building)[2]
+    if floor is None:
         return None
-
-    return floor.curves[floor.active_curve_index]
+    return resolve._resolve_curve(floor)[2]
 
 
 def get_element_names():
@@ -96,6 +95,8 @@ def get_selected_segment_indices():
 
 def _get_curve_segments_positions():
     curve = get_active_curve()
+    if curve is None or curve.curve_object is None or curve.curve_object.type != 'CURVE':
+        return []
     curve_object = curve.curve_object
 
     matrix = curve_object.matrix_world

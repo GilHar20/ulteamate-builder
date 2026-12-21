@@ -166,19 +166,28 @@ def construct_modifier(obj):
 
 
 def filter_all_curve_modifiers(curve_pg, index=None):
+    """index=None: list of all UTM curve modifiers. Otherwise the modifier at index, or None if
+    the curve has no object or the index is out of range."""
     curve_obj = curve_pg.curve_object
+    if curve_obj is None:
+        return [] if index is None else None
     modifiers = [mod for mod in curve_obj.modifiers if _is_utm_modifier(mod)]
     if index is None:
         return modifiers
-    if index < 0:
-        return modifiers[0]
-    if index >= len(modifiers):
-        return modifiers[len(modifiers) - 1]
-    return modifiers[index]
+    if 0 <= index < len(modifiers):
+        return modifiers[index]
+    return None
+
+
+def _correct_named(modifier, marker):
+    """Return modifier only if it is the expected kind of UTM modifier, else None."""
+    if modifier is None or marker not in modifier.name:
+        return None
+    return modifier
 
 
 def curve_attributes_modifier(curve_pg):
-    return filter_all_curve_modifiers(curve_pg, 0)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, 0), "UTM.Builder_CurveAttributes_GN")
 
 
 def _element_counts(curve_pg):
@@ -193,13 +202,13 @@ def curve_elements_modifier(curve_pg, element_index, element_type):
     if element_type == "corner_elements":
         base += main_count
     index = base + element_index
-    return filter_all_curve_modifiers(curve_pg, index)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, index), "UTM.Builder_CurveElements_GN")
 
 
 def element_id_modifier(curve_pg, segment_index):
     main_count, corner_count = _element_counts(curve_pg)
     index = 1 + main_count + corner_count + segment_index
-    return filter_all_curve_modifiers(curve_pg, index)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, index), "UTM.Builder_ElementID_GN")
 
 
 def link_floor_modifier(instance_obj):

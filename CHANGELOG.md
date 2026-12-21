@@ -1,3 +1,26 @@
+## Version 1.1.0
+
+### Changes
+* Adding an element inserts it right after the selected element, instead of at the end of the list.
+* **Live Edit** button is disabled when it can't run, and its tooltip explains why (no floor or curve selected, linked floor, curve without an object, or no main elements).
+* The extension now declares its file access in the manifest: it copies the bundled asset library to a user folder.
+
+### Fixes
+* Fixed errors when opening floor, curve, segment or element settings after the list changed (stale or out-of-range selection).
+* Fixed Blender crashing when removing the last element of a curve.
+* Fixed errors when removing the last curve or element, and when removing a curve from an empty row.
+* Fixed adding the first element, or an Empty element, overwriting another element's settings.
+* Fixed element and segment settings being applied to the active curve instead of their own curve (affected Sync and copying floors or curves).
+* Fixed errors when adding a second curve, or when a curve is missing its modifiers.
+* Fixed an error when selecting the curves of a linked floor whose source floor has no curves.
+* The panel and viewport overlay no longer error when no valid floor or curve is selected.
+
+### Cleanup
+* Removed the outdated `build_release.py` from the package.
+
+<br>
+<br>
+
 ## Version 1.0.2
 
 ### Changes
