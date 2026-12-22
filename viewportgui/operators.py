@@ -1,3 +1,8 @@
+'''
+Modal operator that toggles the floating elements panel and handles its mouse input.
+'''
+
+
 import bpy
 from . import draw
 from ..utilities import resolve_building_object as resolve
@@ -26,12 +31,38 @@ class UTMBUILDER_OT_viewport_panel(bpy.types.Operator):
                 area.tag_redraw()
 
     @classmethod
-    def poll(cls, context):
+    def _resolve_live_edit_curve(cls, context):
+        """Return (curve, None) for the active building curve, or (None, reason) when Live Edit can't run."""
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
-            return False
-        else:
+            return None, "No building selected"
+        _, building = resolved
+        floor = resolve._resolve_floor(building)[2]
+        if floor is None:
+            return None, "Active building has no valid floor"
+        if floor.is_linked:
+            return None, "Active floor is linked. Edit its source floor"
+        curve = resolve._resolve_curve(floor)[2]
+        if curve is None:
+            return None, "Active floor has no valid curve"
+        if curve.curve_object is None:
+            return None, "Active curve has no curve object"
+        if not resolve._is_selectable(context, curve.curve_object):
+            return None, "Active curve is hidden or excluded from the view layer"
+        if len(curve.main_elements.objects) == 0:
+            return None, "Active curve has no main elements"
+        return curve, None
+
+    @classmethod
+    def poll(cls, context):
+        # Always allow turning Live Edit off.
+        if cls.is_running():
             return True
+        curve, reason = cls._resolve_live_edit_curve(context)
+        if curve is None:
+            cls.poll_message_set(reason)
+            return False
+        return True
 
     def invoke(self, context, event):
         cls = type(self)
@@ -40,22 +71,11 @@ class UTMBUILDER_OT_viewport_panel(bpy.types.Operator):
             cls._remove(context)
             return {'FINISHED'}
 
-        resolved = resolve._resolve_building_object(context)
-        if resolved is None:
-            self.report({"ERROR"}, "No building found")
-            return {"CANCELLED"}
-        _, building = resolved
-
-        floor = building.floors[building.active_floor_index]
-        if len(floor.curves) == 0:
-            self.report({'WARNING'}, "Active floor has no curve assigned")
+        curve, reason = cls._resolve_live_edit_curve(context)
+        if curve is None:
+            self.report({'WARNING'}, reason)
             return {'CANCELLED'}
-
-        curve = floor.curves[floor.active_curve_index]
         curve_obj = curve.curve_object
-        if curve_obj is None:
-            self.report({'WARNING'}, "Active curve has no curve object")
-            return {'CANCELLED'}
         bpy.ops.object.mode_set(mode='OBJECT')
         bpy.ops.object.select_all(action='DESELECT')
         context.view_layer.objects.active = curve_obj

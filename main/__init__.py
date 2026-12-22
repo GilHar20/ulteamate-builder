@@ -1,3 +1,9 @@
+'''
+Registers the building PropertyGroups, operators and panels, attaches the building data to objects,
+and adds the depsgraph handler that keeps segments in sync.
+'''
+
+
 import bpy
 
 

@@ -1,3 +1,9 @@
+'''
+Panel for the thumbnail tools.
+Not registered or shipped yet (excluded in blender_manifest.toml).
+'''
+
+
 import bpy
 
 

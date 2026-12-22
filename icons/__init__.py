@@ -1,3 +1,8 @@
+'''
+Loads the extension's custom icons (such as the panel logo) into a preview collection used by the UI.
+'''
+
+
 import os
 
 import bpy.utils.previews

@@ -1,7 +1,11 @@
+'''
+Sidebar panels and UI lists for the ULTEAMMATE tab in the 3D Viewport.
+'''
+
+
 import bpy
 from .. import icons
 from .. utilities import resolve_building_object as resolve
-from .. utilities.preferences import UTMBUILDER_Preferences
 from .. utilities import asset_library_setup as asset_library
 from .. viewportgui.operators import UTMBUILDER_OT_viewport_panel
 
@@ -128,8 +132,6 @@ class UTMBUILDER_UL_segment_list(bpy.types.UIList):
 
 class UTMBUILDER_UL_element_list(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        elements_collection = data
-
         icon = 'CHECKBOX_HLT' if item.is_selected else 'CHECKBOX_DEHLT'
 
         row = layout.row(align = True)
@@ -171,10 +173,8 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
     bl_category = "ULTEAMMATE"
 
 
-    def _draw_asset_library_not_setup(self, context):
-        asset_library.sync_asset_library_exists_from_filepaths()
-        addon = context.preferences.addons.get(UTMBUILDER_Preferences.bl_idname)
-        return not addon.preferences.asset_library_exists
+    def _draw_asset_library_setup(self, context):
+        return not asset_library.asset_library_is_registered()
 
     def draw_header(self, context):
         layout = self.layout
@@ -192,7 +192,7 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
 
-        if self._draw_asset_library_not_setup(context):
+        if self._draw_asset_library_setup(context):
             lib_box = layout.box()
             lib_box.alert = True
             lib_box.label(text = "Asset library is not set up properly!", icon = 'ERROR')
@@ -243,8 +243,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        addon = context.preferences.addons.get(UTMBUILDER_Preferences.bl_idname)
-        if not addon.preferences.asset_library_exists:
+        if not asset_library.asset_library_is_registered():
             return False
         resolved = resolve._resolve_building_object(context)
         if resolved is None:
@@ -331,9 +330,11 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
             floors_column.label(text = "No floors added", icon = 'INFO')
             return
 
-        floors = building.floors
-        floor_index = building.active_floor_index
-        active_floor = floors[floor_index]
+        resolve_floor = resolve._resolve_floor(building)
+        if resolve_floor[0] is None:
+            floors_column.label(text = "No valid floor selected", icon = 'INFO')
+            return
+        floors, floor_index, active_floor = resolve_floor
 
         floors_ops_column = floors_row.column()
 
@@ -374,16 +375,14 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         stack_curves = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Stack All Curves", icon = 'TRIA_DOWN_BAR')
         stack_curves.mode = 'ALLCURVES'
 
-        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
-        stack_curve.mode = 'CURRENTCURVE'
-        stack_curve = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
-        stack_curve.mode = 'CURRENTCURVEUP'
+
         flatten = stack_floors_grid.operator("utmbuilder.stack_curve_object", text = "Flatten current Floor", icon = 'TRIA_DOWN_BAR')
         flatten.mode = 'FLATTENFLOOR'
 
 
         # CURVES:
         curves_box = layout.box()
+        #curves_box.label(text = str(active_floor.maximum_height + active_floor.start_height))
 
         curves_column = curves_box.column()
         curves_label_row = curves_column.row()
@@ -418,6 +417,8 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_addremove.operator("utmbuilder.add_curve_object", text = "", icon = "ADD")
         curve_addremove.operator("utmbuilder.remove_curve_object", text = "", icon = "REMOVE")
 
+        curve_addremove.separator()
+
         curve_copy_coliumn = curves_column.column(align = True)
         copy_curve = curve_copy_coliumn.operator("utmbuilder.copy_curve", text = "", icon = 'DUPLICATE')
         copy_curve.curve_index = active_floor.active_curve_index
@@ -433,13 +434,21 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
         curve_settings.curve_index = active_floor.active_curve_index
         curve_settings.mode = 'BATCH'
 
+        stack_curves_grid = curves_box.grid_flow(row_major = False, columns = 2, align = True)
+        stack_curve = stack_curves_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Down", icon = 'TRIA_DOWN_BAR')
+        stack_curve.mode = 'CURRENTCURVE'
+        stack_curve = stack_curves_grid.operator("utmbuilder.stack_curve_object", text = "Snap Curve Up", icon = 'TRIA_UP_BAR')
+        stack_curve.mode = 'CURRENTCURVEUP'
+
         if len(active_floor.curves) <= 0:
             curves_column.label(text = "No curves added", icon = 'INFO')
             return
 
-        curves = active_floor.curves
-        curve_index = active_floor.active_curve_index
-        active_curve = curves[curve_index]
+        resolve_curve = resolve._resolve_curve(active_floor)
+        if resolve_curve[0] is None:
+            curves_column.label(text = "No valid curve selected", icon = 'INFO')
+            return
+        _, _, active_curve = resolve_curve
 
 
         # SEGMENTS:

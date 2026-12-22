@@ -1,3 +1,9 @@
+'''
+Entry point of the ULTEAMMATE Builder extension.
+Registers the icons, utilities, main and viewportgui packages in order.
+'''
+
+
 from . import icons
 from . import main
 from . import viewportgui

@@ -1,3 +1,9 @@
+'''
+Draws the floating elements panel and the segment labels in the 3D Viewport,
+and holds the helper that assigns an element to the selected segments.
+'''
+
+
 import bpy
 import gpu
 import blf
@@ -37,11 +43,10 @@ def get_active_curve():
         return None
     _, building = resolved
 
-    floor = building.floors[building.active_floor_index]
-    if len(floor.curves) == 0:
+    floor = resolve._resolve_floor(building)[2]
+    if floor is None:
         return None
-
-    return floor.curves[floor.active_curve_index]
+    return resolve._resolve_curve(floor)[2]
 
 
 def get_element_names():
@@ -74,14 +79,14 @@ def get_selected_segment_indices():
 
     selected = []
     flat_index = 0
-    for si, spline in enumerate(curve_data.splines):
+    for spline in curve_data.splines:
         if spline.type == 'BEZIER':
             points = spline.bezier_points
             for i, point in enumerate(points):
                 if not spline.use_cyclic_u and (i == len(points) - 1):
                     continue
                 if point.select_control_point:
-                    selected.append(i + si)
+                    selected.append(flat_index)
                 flat_index += 1
         else:
             points = spline.points
@@ -89,13 +94,15 @@ def get_selected_segment_indices():
                 if not spline.use_cyclic_u and (i == len(points) - 1):
                     continue
                 if point.select:
-                    selected.append(i + si)
+                    selected.append(flat_index)
                 flat_index += 1
     return selected
 
 
 def _get_curve_segments_positions():
     curve = get_active_curve()
+    if curve is None or curve.curve_object is None or curve.curve_object.type != 'CURVE':
+        return []
     curve_object = curve.curve_object
 
     matrix = curve_object.matrix_world

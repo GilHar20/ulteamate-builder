@@ -1,5 +1,11 @@
+'''
+PropertyGroups that store a building: building, floors, curves, segments and elements.
+Update callbacks write each change to the matching Geometry Nodes modifier socket.
+'''
+
+
 import bpy
-from . import operators
+from . import operators, properties_Operators
 from ..utilities import gn_sockets, resolve_building_object as resolve
 
 
@@ -10,47 +16,64 @@ from ..utilities import gn_sockets, resolve_building_object as resolve
 
 class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
     def _get_curve_modifier(self, context):
-        resolved = resolve._resolve_building_object(context)
-        _, building = resolved
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
+        curve = resolve._owner_curve(self)
+        if curve is None or curve.curve_object is None:
+            return None
         modifier = gn_sockets.curve_elements_modifier(curve, self.ID, self.element_type)
         return modifier
 
     def _update_object(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "object", self.object)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     def _update_element_type(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "element_type", self.element_type)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     def _update_is_empty(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "is_empty", self.is_empty)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     def _update_empty_bounds(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "empty_bounds", self.empty_bounds)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     def _update_correct_uv(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "correct_uv", self.correct_uv)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     def _update_up_stretched(self, context):
         modifier = self._get_curve_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "up_stretched", self.up_stretched)
-        self.host_curve.update_tag()
+        if self.host_curve is not None:
+            self.host_curve.update_tag()
         return
 
     ID : bpy.props.IntProperty(
@@ -125,6 +148,8 @@ class UTMBUILDER_PG_utm_element(bpy.types.PropertyGroup):
 
 class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):   
     def _update_active_element_index(self, context):
+        if len(self.objects) == 0:
+            return
         if self.active_element_index > len(self.objects) - 1:
             self.active_element_index = len(self.objects) - 1
 
@@ -151,36 +176,39 @@ class UTMBUILDER_PG_utm_elements_group(bpy.types.PropertyGroup):
 
 class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):   
     def _get_segment_modifier(self, context):
-        building = self.id_data.utm_building
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
+        curve = self._get_owner_curve(context)
+        if curve is None or curve.curve_object is None:
+            return None
         modifier = gn_sockets.element_id_modifier(curve, self.ID)
         return modifier
 
-    def _get_active_curve(self, context):
-        building = self.id_data.utm_building
-        floor = building.floors[building.active_floor_index]
-        curve = floor.curves[floor.active_curve_index]
-        return curve
+    def _get_owner_curve(self, context):
+        return resolve._owner_curve(self)
 
     def _update_segment_ID(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "segment_index", self.ID)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
 
     def _update_is_split(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "is_split", self.is_split)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
     
     def _update_fit_method(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "fit_method", self.fit_method)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
     
@@ -188,43 +216,55 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
         if self.fixed_number < 1:
             self.fixed_number = 1
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "fixed_number", self.fixed_number)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
 
     def _update_select_method(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "select_method", self.select_method)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
 
     def _update_select_per_segment(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "select_per_segment", self.select_per_segment)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
 
     def _update_sequence_offset(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "sequence_offset", self.sequence_offset)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
 
     def _update_random_index(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "random_index", self.random_index)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
     
     def _update_element_ID(self, context):
         modifier = self._get_segment_modifier(context)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "element_index", self.element_index)
-        curve = self._get_active_curve(context)
+        curve = self._get_owner_curve(context)
         curve.curve_object.update_tag()
         return
     
@@ -341,11 +381,15 @@ class UTMBUILDER_PG_utm_curve_segment(bpy.types.PropertyGroup):
 
 class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
     def _clamp_active_segment_index(self, context):
+        if len(self.segments) == 0:
+            return
         if self.active_segment_index > len(self.segments) - 1:
             self.active_segment_index = len(self.segments) - 1
 
     def _update_main_inset(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "main_inset", self.main_inset)
         self.curve_object.update_tag()
         return
@@ -355,65 +399,90 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         operators._calculate_floors_start_height(context, building.floors, False)
 
         modifier = gn_sockets.curve_attributes_modifier(self)
-        gn_sockets._set_socket_value(modifier, "height", self.height)
+        if modifier is not None:
+            gn_sockets._set_socket_value(modifier, "height", self.height)
 
-        floor = building.floors[building.active_floor_index]
+        floor = resolve._resolve_floor(building, self.floor_ID)[2]
+        if floor is None:
+            return
         for curve_pg in floor.curves:
+            if curve_pg.curve_object is None:
+                continue
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            if modifier is None:
+                continue
             gn_sockets._set_socket_value(modifier, "maximum_height", floor.maximum_height)
             curve_pg.curve_object.update_tag()
         return
 
     def _update_floor_ceiling(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "floor_ceiling", self.floor_ceiling)
         self.curve_object.update_tag()
         return
 
     def _update_floor_inset(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "floor_inset", self.floor_inset)
         self.curve_object.update_tag()
         return
 
     def _update_ceiling_inset(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "ceiling_inset", self.ceiling_inset)
         self.curve_object.update_tag()
         return
     
     def _update_thickness(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "thickness", self.thickness)
         self.curve_object.update_tag()
         return
 
     def _update_direction_bottom(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "direction_bottom", self.direction_bottom)
         self.curve_object.update_tag()
         return
 
     def _update_direction_top(self, context):
         modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "direction_top", self.direction_top)
         self.curve_object.update_tag()
         return
 
     def _update_top_material(self, context):
-        modifier = self.curve_object.modifiers[0]
+        modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "top_material", self.top_material)
         self.curve_object.update_tag()
         return
 
     def _update_sides_material(self, context):
-        modifier = self.curve_object.modifiers[0]
+        modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "sides_material", self.sides_material)
         self.curve_object.update_tag()
         return
 
     def _update_bottom_material(self, context):
-        modifier = self.curve_object.modifiers[0]
+        modifier = gn_sockets.curve_attributes_modifier(self)
+        if modifier is None:
+            return
         gn_sockets._set_socket_value(modifier, "bottom_material", self.bottom_material)
         self.curve_object.update_tag()
         return
@@ -570,7 +639,11 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
 class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
     def _update_array(self, context):
         for curve_pg in self.curves:
+            if curve_pg.curve_object is None:
+                continue
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            if modifier is None:
+                continue
             gn_sockets._set_socket_value(modifier, "array", self.array)
         building = self.id_data.utm_building
         operators._calculate_floors_start_height(context, building.floors, False)
@@ -578,7 +651,11 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
 
     def _update_maximum_height(self, context):
         for curve_pg in self.curves:
+            if curve_pg.curve_object is None:
+                continue
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            if modifier is None:
+                continue
             gn_sockets._set_socket_value(modifier, "maximum_height", self.maximum_height)
             gn_sockets._set_socket_value(modifier, "array", self.array)
         return
@@ -587,16 +664,24 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         if self.is_linked:
             modifier = gn_sockets.link_floor_modifier(self.instance_object)
             gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
-            self.instance_object.update_tag()
+            if self.instance_object is not None:
+                self.instance_object.update_tag()
             return
         for curve_pg in self.curves:
+            if curve_pg.curve_object is None:
+                continue
             modifier = gn_sockets.curve_attributes_modifier(curve_pg)
+            if modifier is None:
+                continue
             gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
             curve_pg.curve_object.update_tag()
         return
     
     def _update_active_curve_index(self, context):
-        bpy.ops.utmbuilder.select_curve_object(curve_index = self.active_curve_index)
+        curve = resolve._item_at(self.curves, self.active_curve_index)
+        if curve is None:
+            return
+        properties_Operators._select_curve_object(context, curve.curve_object)
 
     ID : bpy.props.IntProperty(
         name = "Floor ID",
@@ -700,16 +785,18 @@ class UTMBUILDER_PG_utm_building(bpy.types.PropertyGroup):
         return
 
     def _update_active_floor_index(self, context):
-        floor = self.floors[self.active_floor_index]
-
         if context.mode != 'EDIT_CURVE':
             return
-        if len(self.floors) == 0:
+        floor = resolve._resolve_floor(self)[2]
+        if floor is None:
             return
+        curve = resolve._resolve_curve(floor)[2]
+        if curve is None or curve.curve_object is None:
+            return
+        curve_obj = curve.curve_object
 
         bpy.ops.object.editmode_toggle()
         bpy.ops.object.select_all(action = 'DESELECT')
-        curve_obj = floor.curves[floor.active_curve_index].curve_object
         context.view_layer.objects.active = curve_obj
         bpy.ops.object.editmode_toggle()
 

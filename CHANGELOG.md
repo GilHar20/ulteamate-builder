@@ -1,3 +1,78 @@
+## Version 1.1.1
+
+### Changes
+* **Sync** checks every ULTEAMMATE modifier first. If one is missing its node group, it stops and names it, without changing the building.
+* **Sync** skips elements that have no object and lists them in the popup. Empty elements are kept.
+* **Sync** keeps elements whose type can't be read, as main elements, and lists them in the popup. It also reports a missing floor array value.
+* Refreshing a building makes its elements collection again if it was deleted.
+* Refreshing a building stops with a message if a node group can't be found, instead of clearing the curves' modifiers.
+
+### Fixes
+* Fixed buildings coming out empty on other computers, because the bundled asset library linked to a folder outside the addon.
+* Fixed Blender crashing when linking a floor.
+* Fixed linked floors losing or changing their source floor after adding, copying, removing or reordering floors.
+* Fixed being able to move a source floor above a floor that is linked to it.
+* Fixed floors not moving to their new height after the floors below them changed.
+* Fixed **Remove Floor** ignoring the "new source floor" button. A source floor is now removed only when the button is on.
+* Fixed **Stack Current Floor** and curve snapping storing the wrong floor height.
+* Fixed **Live Edit** picking the wrong segment.
+* Fixed batch element settings not copying Empty Bounds.
+* Fixed **Sync** listing empty material slots as missing values.
+* Fixed an error at the end of **Sync** when a curve was not parented to the building.
+* Fixed an error when adding a curve after removing every floor.
+* Fixed errors when adding, copying, replacing or removing a curve on a floor whose collection was deleted.
+* Fixed an error when adding a curve to a floor whose collection is excluded from the view layer.
+
+<br>
+<br>
+
+## Version 1.1.0
+
+### Changes
+* Adding an element inserts it right after the selected element, instead of at the end of the list.
+* **Live Edit** button is disabled when it can't run, and its tooltip explains why (no floor or curve selected, linked floor, curve without an object, or no main elements).
+* The extension now declares its file access in the manifest: it copies the bundled asset library to a user folder.
+* **Sync** no longer stops when a modifier value is missing. It uses the default and lists every value it couldn't find in a popup.
+* **Sync** finds the floors collection by name when the Construct modifier's field is empty.
+
+### Fixes
+* Fixed errors when opening floor, curve, segment or element settings after the list changed (stale or out-of-range selection).
+* Fixed Blender crashing when removing the last element of a curve.
+* Fixed errors when removing the last curve or element, and when removing a curve from an empty row.
+* Fixed adding the first element, or an Empty element, overwriting another element's settings.
+* Fixed element and segment settings being applied to the active curve instead of their own curve (affected Sync and copying floors or curves).
+* Fixed errors when adding a second curve, or when a curve is missing its modifiers.
+* Fixed an error when selecting the curves of a linked floor whose source floor has no curves.
+* The panel and viewport overlay no longer error when no valid floor or curve is selected.
+* Fixed errors when a curve or element object is hidden or excluded from the view layer. The operation now stops with a warning.
+* Fixed removing a floor whose curves are hidden.
+* Fixed errors when a floor's collection or the floors collection was deleted.
+* Fixed errors when a ULTEAMMATE modifier was renamed or removed. Modifiers are now also found by their node group.
+* Fixed errors with curves that have no length.
+* Fixed the asset library path resetting while editing it in Preferences, and the panel not noticing a moved or deleted library.
+* Fixed linking node groups failing when the asset library contains a damaged .blend file.
+* Fixed batch element settings editing the active element instead of the first selected one, and copying every setting instead of only the changed ones.
+* Fixed changing a curve's height updating the maximum height of the wrong floor.
+
+### Cleanup
+* Removed the outdated `build_release.py` from the package.
+* Removed the unused thumbnail tools from the package.
+
+<br>
+<br>
+
+## Version 1.0.2
+
+### Changes
+* Added the ability to poke faces in the `UTM.Builder_GeneratePanels_GN` modifier.
+
+### Fixes
+* Fixed critical bug with linking node group to a file. The addons is now an extension and is based on `blender_manifest.toml`, and does not have the `bl_info` anymore.
+* Fixed bug with `UTM.Utility_Solidify_GN` modifier, not merging original faces with the newly extruded faces.
+
+<br>
+<br>
+
 ## Version 1.0.1
 
 ### Changes

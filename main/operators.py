@@ -1,3 +1,10 @@
+'''
+Building-level operators: generate, evaluate, remove and select a building, and building settings.
+Also holds the shared helpers that recalculate floor heights and match segments to curve splines,
+and the depsgraph handler that keeps segments in sync when a curve is edited.
+'''
+
+
 import bpy
 import mathutils
 from mathutils.geometry import interpolate_bezier
@@ -99,7 +106,7 @@ def _sync_segments_to_curves(curve):
             count = len(spline.points)
 
         if count <= 1:
-            return
+            continue
         
         segment_count = count if spline.use_cyclic_u else max(count - 1, 0)
         total_points += segment_count        
@@ -109,6 +116,7 @@ def _sync_segments_to_curves(curve):
         for point_index in range(segment_count):
             if total <= 0 or point_index >= len(cumulative):
                 factor = 0.0
+                length = 0.0
             else:
                 length = cumulative[point_index]
                 factor = cumulative[point_index] / total
@@ -190,6 +198,21 @@ def on_depsgraph_update(scene, depsgraph):
     _rematch_in_progress = False
 
 
+def _update_linked_IDs(floors):
+    for floor in floors:
+        if not floor.is_linked:
+            continue
+        link_modifier = gn_sockets.link_floor_modifier(floor.instance_object)
+        source_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
+        floor.linked_ID = -1
+        if source_collection is None:
+            continue
+        for index, source_floor in enumerate(floors):
+            if source_floor.curves_collection == source_collection:
+                floor.linked_ID = index
+                break
+
+
 def _calculate_floors_start_height(context, floors, stacked):
     all_curves = []
     accumulated_height: float = 0
@@ -201,9 +224,14 @@ def _calculate_floors_start_height(context, floors, stacked):
             link_modifier = gn_sockets.link_floor_modifier(floor.instance_object)
             curves_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
 
+            # Empty, LinkFloor modifier or source collection missing: keep the floor's height so floors above stay in place
+            if link_modifier is None or curves_collection is None or curves_collection not in all_curves_collections:
+                accumulated_height += floor.total_height
+                continue
+
             matching_index = all_curves_collections.index(curves_collection)
             source_floor = floors[matching_index]
-            z_diff = accumulated_height - floor.start_height
+            z_diff = accumulated_height - source_floor.start_height
             gn_sockets._set_socket_value(link_modifier, "height_offset", (0.0 ,0.0, z_diff))
             floor.start_height = source_floor.start_height
             floor.total_height = source_floor.total_height
@@ -222,9 +250,6 @@ def _calculate_floors_start_height(context, floors, stacked):
 
         min_curve = min(curves, key=lambda c: c.curve_object.location.z)
         min_curve_position = min_curve.curve_object.location.z
-        max_curve = max(curves, key=lambda c: c.curve_object.location.z + c.height)
-        max_curve_position = max_curve.curve_object.location.z
-        max_curve_height = max_curve.height
 
         floor.start_height = accumulated_height
         compensate = floor.start_height - min_curve_position
@@ -236,16 +261,14 @@ def _calculate_floors_start_height(context, floors, stacked):
             threshold = curve.curve_object.location.z - prev_curve.curve_object.location.z
             if stacked == False or index == 0 or threshold < 0.1:
                 continue
-            before_stack = curve.curve_object.location.z
             curve.curve_object.location.z = prev_curve.curve_object.location.z + prev_curve.height
-            z_diff = curve.curve_object.location.z - before_stack
-            max_curve_position += z_diff
 
         for curve_index, curve in enumerate(curves):
             curve.ID = curve_index
             curve.floor_ID = floor_index
         
-        z_diff = max_curve_position + max_curve_height - min_curve_position
+        max_curve_top = max(c.curve_object.location.z + c.height for c in curves)
+        z_diff = max_curve_top - floor.start_height
         floor.maximum_height = z_diff
         floor.total_height = z_diff * floor.array
         accumulated_height += floor.total_height
@@ -255,7 +278,17 @@ def _calculate_floors_start_height(context, floors, stacked):
     return all_curves
 
 
-def _assign_curve_elements(self, context, building, curve, element_type):
+def _restore_elements_collection(context, building):
+    parent = building.building_collection or context.scene.collection
+    name = building.name + "_Elements"
+    collection = parent.children.get(name)
+    if collection is None:
+        collection = bpy.data.collections.new(name)
+        parent.children.link(collection)
+    building.elements_collection = collection
+
+
+def _assign_curve_elements(self, context, building, curve, element_type, curve_element_gn):
     collection = building.elements_collection
     elements_collection = getattr(curve, element_type)
     curve_obj = curve.curve_object
@@ -267,7 +300,6 @@ def _assign_curve_elements(self, context, building, curve, element_type):
     for element_index, element in enumerate(elements_collection.objects):
         element.ID = element_index
         curve_element = curve_obj.modifiers.new(name = "UTM.Builder_CurveElements_GN", type = "NODES")
-        curve_element_gn = find_node_group.link_gn_from_library("UTM.Builder_CurveElements_GN")[0]
         curve_element.node_group = curve_element_gn
         curve_element.show_expanded = False
 
@@ -308,6 +340,28 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             return {"CANCELLED"}
         base_object, building = resolved
 
+        construct_modifier = gn_sockets.construct_modifier(base_object)
+        if construct_modifier is None:
+            self.report({"ERROR"}, "Construct modifier not found")
+            return {"CANCELLED"}
+
+        if building.floors_collection is None:
+            self.report({"WARNING"}, "Floors collection not found")
+            return {"CANCELLED"}
+
+        # Get every node group first, so a missing one stops Refresh before any modifier is cleared
+        node_groups = {}
+        for group_name in ("UTM.Builder_CurveAttributes_GN", "UTM.Builder_CurveElements_GN", "UTM.Builder_ElementID_GN"):
+            node_group, error = find_node_group.link_gn_from_library(group_name)
+            if node_group is None:
+                self.report({"WARNING"}, error)
+                return {"CANCELLED"}
+            node_groups[group_name] = node_group
+
+        if building.elements_collection is None:
+            _restore_elements_collection(context, building)
+            self.report({"INFO"}, "Elements collection was missing and was made again")
+        
         _toggle_editmode = False
         if context.mode == 'EDIT_CURVE':
             bpy.ops.object.editmode_toggle()
@@ -315,7 +369,6 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
 
         old_active_floor = building.active_floor_index
 
-        construct_modifier = gn_sockets.construct_modifier(base_object)
         gn_sockets._set_socket_value(construct_modifier, "floors_collection", building.floors_collection)
 
         resolve_floor = resolve._resolve_floor(building)
@@ -326,6 +379,7 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             return {"CANCELLED"}
         floors, _, _ = resolve_floor
 
+        _update_linked_IDs(floors)
         all_curves = _calculate_floors_start_height(context, floors, False)
 
         for floor_index, floor in enumerate(floors):
@@ -345,14 +399,16 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
 
             _sync_segments_to_curves(curve)
 
-            mw = curve_obj.matrix_world.copy()
-            curve_obj.parent = base_object
-            curve_obj.matrix_world = mw
+            # Only when the parent changes: writing matrix_world back would undo the new floor height
+            if curve_obj.parent != base_object:
+                context.view_layer.update()
+                mw = curve_obj.matrix_world.copy()
+                curve_obj.parent = base_object
+                curve_obj.matrix_world = mw
 
             curve_obj.modifiers.clear()
             curve_attributes = curve_obj.modifiers.new(name = "UTM.Builder_CurveAttributes_GN", type = "NODES")
-            curve_attributes_gn = find_node_group.link_gn_from_library("UTM.Builder_CurveAttributes_GN")[0]
-            curve_attributes.node_group = curve_attributes_gn
+            curve_attributes.node_group = node_groups["UTM.Builder_CurveAttributes_GN"]
             curve_attributes.show_expanded = False
 
             floor = floors[curve.floor_ID]
@@ -376,14 +432,13 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             gn_sockets._set_socket_value(curve_attributes, "bottom_material", curve.bottom_material)
 
 
-            _assign_curve_elements(self, context, building, curve, "main_elements")
-            _assign_curve_elements(self, context, building, curve, "corner_elements")
+            _assign_curve_elements(self, context, building, curve, "main_elements", node_groups["UTM.Builder_CurveElements_GN"])
+            _assign_curve_elements(self, context, building, curve, "corner_elements", node_groups["UTM.Builder_CurveElements_GN"])
 
             
             for segment_index, segment in enumerate(curve.segments):
                 element_id = curve_obj.modifiers.new(name = "UTM.Builder_ElementID_GN", type = "NODES")
-                element_id_gn = find_node_group.link_gn_from_library("UTM.Builder_ElementID_GN")[0]
-                element_id.node_group = element_id_gn
+                element_id.node_group = node_groups["UTM.Builder_ElementID_GN"]
                 element_id.show_expanded = False
 
                 segment.ID = segment_index
@@ -476,12 +531,6 @@ class UTMBUILDER_OT_generate_building(bpy.types.Operator):
         if resolve_floor[0] is None:
             self.report({"ERROR"}, "Failed to create initial floor")
             return {"CANCELLED"}
-        _, _, floor = resolve_floor
-        curves_collection = bpy.data.collections.new(building.name + "_Floor_" + str(floor.ID) + "_Curves")
-        context.scene.collection.children.link(curves_collection)
-        floor.curves_collection = curves_collection
-        floors_collection.children.link(curves_collection)
-        context.scene.collection.children.unlink(curves_collection)
 
         context.view_layer.objects.active = base_object
         bpy.ops.utmbuilder.add_curve_object()

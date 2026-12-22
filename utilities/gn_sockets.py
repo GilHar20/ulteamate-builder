@@ -1,7 +1,11 @@
-import bpy
+'''
+Helper functions for the UTM Geometry Nodes modifiers.
+Finds UTM modifiers on objects and curves by name or node group,
+reads and writes their socket values, and converts enum values
+between the modifier sockets and the PropertyGroups.
+'''
 
 
-_USE_PROPERTIES_API = bpy.app.version >= (5, 2, 0)
 
 _UTM_GN_CONSTRUCT = "UTM.Builder_Construct_GN"
 _UTM_GN_LINK_FLOOR = "UTM.Builder_LinkFloor_GN"
@@ -83,7 +87,7 @@ def _match_enum_item(enum_items, value):
 
 def _coerce_for_socket_input(modifier, socket_id, value):
     """PropertyGroup / RNA value -> modifier socket value (e.g. BOTTOM -> Bottom)."""
-    socket_inp = getattr(modifier.properties.inputs, socket_id)
+    socket_inp = _socket_input(modifier, socket_id)
     if socket_inp is not None:
         enum_items = getattr(socket_inp, "enum_items", None)
         item = _match_enum_item(enum_items, value)
@@ -106,79 +110,118 @@ def coerce_value_for_pg_property(pg, prop_name, value):
 
 
 def set_pg_property(pg, prop_name, value):
+    if value is None:
+        return False
     value = coerce_value_for_pg_property(pg, prop_name, value)
-    setattr(pg, prop_name, value)
+    try:
+        setattr(pg, prop_name, value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+_SOCKET_TABLES = (
+    ("UTM.Builder_Construct_GN", CONSTRUCT_SOCKETS),
+    ("UTM.Builder_CurveAttributes_GN", CURVE_ATTRIBUTES_SOCKETS),
+    ("UTM.Builder_CurveElements_GN", CURVE_ELEMENTS_SOCKETS),
+    ("UTM.Builder_ElementID_GN", SEGMENT_SOCKETS),
+    ("UTM.Builder_LinkFloor_GN", LINK_FLOOR_SOCKETS),
+)
 
 
 def _get_socket_identifier(modifier, property_name: str):
-    if "UTM.Builder_Construct_GN" in modifier.name:
-        return CONSTRUCT_SOCKETS[property_name]
-    if "UTM.Builder_CurveAttributes_GN" in modifier.name:
-        return CURVE_ATTRIBUTES_SOCKETS[property_name]
-    if "UTM.Builder_CurveElements_GN" in modifier.name:
-        return CURVE_ELEMENTS_SOCKETS[property_name]
-    if "UTM.Builder_ElementID_GN" in modifier.name:
-        return SEGMENT_SOCKETS[property_name]
-    if "UTM.Builder_LinkFloor_GN" in modifier.name:
-        return LINK_FLOOR_SOCKETS[property_name]
+    # Match by modifier name first, then by node group name (the modifier may have been renamed)
+    node_group = getattr(modifier, "node_group", None)
+    for name in (modifier.name, node_group.name if node_group else ""):
+        for marker, sockets in _SOCKET_TABLES:
+            if marker in name:
+                return sockets[property_name]
     raise KeyError(
         "Unknown modifier %r or property %r" % (modifier.name, property_name)
     )
 
 
-def _get_socket_value(modifier, property_name: str):
+def _socket_input(modifier, socket_id):
+    """Return None if modifier missing, no node group, or socket not exist."""
+    if modifier is None:
+        return None
+    return getattr(modifier.properties.inputs, socket_id, None)
+
+
+def _is_kind(modifier, marker):
+    """True if the modifier is a Geometry Nodes modifier whose name or node group name contains marker."""
+    if modifier is None or modifier.type != "NODES":
+        return False
+    if marker in modifier.name:
+        return True
+    return modifier.node_group is not None and marker in modifier.node_group.name
+
+
+def _correct_named(modifier, marker):
+    """Return modifier only if it is the expected kind of UTM modifier, else None."""
+    if not _is_kind(modifier, marker):
+        return None
+    return modifier
+
+
+def _get_socket_value(modifier, property_name: str, default=None):
+    if modifier is None:
+        return default
     socket_id = _get_socket_identifier(modifier, property_name)
-    if _USE_PROPERTIES_API:
-        return getattr(modifier.properties.inputs, socket_id).value
-    return modifier[socket_id]
+    socket_input = _socket_input(modifier, socket_id)
+    if socket_input is None:
+        print(f"UTM Builder: '{property_name}' ({socket_id}) is missing on modifier '{modifier.name}'. The asset library may be outdated.")
+        return default
+    return socket_input.value
 
 
 def _set_socket_value(modifier, property_name: str, value):
+    if modifier is None:
+        return False
     socket_id = _get_socket_identifier(modifier, property_name)
+    socket_input = _socket_input(modifier, socket_id)
+    if socket_input is None:
+        print(f"UTM Builder: '{property_name}' ({socket_id}) is missing on modifier '{modifier.name}'. The asset library may be outdated.")
+        return False
     new_value = _coerce_for_socket_input(modifier, socket_id, value)
-    if _USE_PROPERTIES_API:
-        getattr(modifier.properties.inputs, socket_id).value = new_value
-    else:
-        modifier[socket_id] = value
+    socket_input.value = new_value
+    return True
 
 
-def _input_driver_path(modifier_name: str, identifier: str) -> str:
-    """Deprecated: used by drivers; remove when evaluate_building is migrated."""
-    if _USE_PROPERTIES_API:
-        return f'modifiers["{modifier_name}"].properties.inputs.{identifier}.value'
-    else:
-        return f'modifiers["{modifier_name}"]["{identifier}"]'
 
 
 def _is_utm_modifier(modifier):
-    if modifier.type != "NODES":
-        return False
-    return any(marker in modifier.name for marker in _UTM_GN_MARKER)
+    return any(_is_kind(modifier, marker) for marker in _UTM_GN_MARKER)
 
 
 def construct_modifier(obj):
+    """Return the Construct modifier, by modifier name first, then by node group name. None if not found."""
+    if obj is None:
+        return None
+    # Prefer a name match, so a renamed copy elsewhere in the stack does not win
     for modifier in obj.modifiers:
-        if modifier.type != "NODES":
-            continue
-        if _UTM_GN_CONSTRUCT in modifier.name:
+        if modifier.type == "NODES" and _UTM_GN_CONSTRUCT in modifier.name:
+            return modifier
+    for modifier in obj.modifiers:
+        if _is_kind(modifier, _UTM_GN_CONSTRUCT):
             return modifier
     return None
 
 
 def filter_all_curve_modifiers(curve_pg, index=None):
     curve_obj = curve_pg.curve_object
+    if curve_obj is None:
+        return [] if index is None else None
     modifiers = [mod for mod in curve_obj.modifiers if _is_utm_modifier(mod)]
     if index is None:
         return modifiers
-    if index < 0:
-        return modifiers[0]
-    if index >= len(modifiers):
-        return modifiers[len(modifiers) - 1]
-    return modifiers[index]
+    if 0 <= index < len(modifiers):
+        return modifiers[index]
+    return None
 
 
 def curve_attributes_modifier(curve_pg):
-    return filter_all_curve_modifiers(curve_pg, 0)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, 0), "UTM.Builder_CurveAttributes_GN")
 
 
 def _element_counts(curve_pg):
@@ -193,19 +236,19 @@ def curve_elements_modifier(curve_pg, element_index, element_type):
     if element_type == "corner_elements":
         base += main_count
     index = base + element_index
-    return filter_all_curve_modifiers(curve_pg, index)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, index), "UTM.Builder_CurveElements_GN")
 
 
 def element_id_modifier(curve_pg, segment_index):
     main_count, corner_count = _element_counts(curve_pg)
     index = 1 + main_count + corner_count + segment_index
-    return filter_all_curve_modifiers(curve_pg, index)
+    return _correct_named(filter_all_curve_modifiers(curve_pg, index), "UTM.Builder_ElementID_GN")
 
 
 def link_floor_modifier(instance_obj):
+    if instance_obj is None:
+        return None
     for modifier in instance_obj.modifiers:
-        if modifier.type != "NODES":
-            continue
-        if _UTM_GN_LINK_FLOOR in modifier.name:
+        if _is_kind(modifier, _UTM_GN_LINK_FLOOR):
             return modifier
     return None
