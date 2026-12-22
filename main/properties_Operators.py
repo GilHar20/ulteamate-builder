@@ -66,6 +66,7 @@ def _renumber_floors(building, floors):
             next_collection.name += "temp"
         if floor.curves_collection is not None:
             floor.curves_collection.name = building.name + "_Floor" + str(floor.ID)
+    operators._update_linked_IDs(floors)
 
 
 def _create_floor_curves_collection(building, floor, floor_id=None):
@@ -87,7 +88,7 @@ def _link_curve_to_floor_collection(curve_obj, floor):
 
 
 def _unlink_curve_from_floor_collection(curve_obj, floor, scene_collection):
-    if curve_obj.name in floor.curves_collection.objects:
+    if floor.curves_collection is not None and curve_obj.name in floor.curves_collection.objects:
         floor.curves_collection.objects.unlink(curve_obj)
     if curve_obj.name not in scene_collection.objects:
         scene_collection.objects.link(curve_obj)
@@ -119,27 +120,13 @@ def _copy_all_curves_between_floors(source_floor, dest_floor):
     if len(source_floor.curves) == 0:
         return False
     same_floor = source_floor is dest_floor
-    for curve in source_floor.curves:
-        _copy_curve_to_floor(curve, dest_floor, same_floor=same_floor)
+    for source_index in range(len(source_floor.curves)):
+        _copy_curve_to_floor(source_floor, source_index, dest_floor, same_floor=same_floor)
     return True
 
 
-def _match_segments(original_segment, current_segment):
-    current_segment.spline_ID = original_segment.spline_ID
-    current_segment.is_split = original_segment.is_split
-    current_segment.spline_factor = original_segment.spline_factor
-    current_segment.fit_method = original_segment.fit_method
-    current_segment.fixed_number = original_segment.fixed_number
-    current_segment.select_method = original_segment.select_method
-    current_segment.select_per_segment = original_segment.select_per_segment
-    current_segment.sequence_offset = original_segment.sequence_offset
-    current_segment.random_index = original_segment.random_index
-    current_segment.element_index = original_segment.element_index
-    return
-
-
-def _copy_curve_to_floor(source_curve, dest_floor, *, same_floor=False):
-    obj = source_curve.curve_object
+def _copy_curve_to_floor(source_floor, source_index, dest_floor, *, same_floor=False):
+    obj = source_floor.curves[source_index].curve_object
     new_obj = obj.copy()
     new_obj.data = obj.data.copy()
 
@@ -149,7 +136,9 @@ def _copy_curve_to_floor(source_curve, dest_floor, *, same_floor=False):
         z_diff = dest_floor.start_height - obj.location.z
     new_obj.location.z += z_diff
 
+    # curves.add() can relocate memory: get source_curve only after it
     new_curve = dest_floor.curves.add()
+    source_curve = source_floor.curves[source_index]
     new_curve.curve_object = new_obj
     _match_curve(source_curve, new_curve)
 
@@ -172,6 +161,20 @@ def _match_curve(source_curve, dest_curve):
     dest_curve.top_material = source_curve.top_material
     dest_curve.sides_material = source_curve.sides_material
     dest_curve.bottom_material = source_curve.bottom_material
+    return
+
+
+def _match_segments(original_segment, current_segment):
+    current_segment.spline_ID = original_segment.spline_ID
+    current_segment.is_split = original_segment.is_split
+    current_segment.spline_factor = original_segment.spline_factor
+    current_segment.fit_method = original_segment.fit_method
+    current_segment.fixed_number = original_segment.fixed_number
+    current_segment.select_method = original_segment.select_method
+    current_segment.select_per_segment = original_segment.select_per_segment
+    current_segment.sequence_offset = original_segment.sequence_offset
+    current_segment.random_index = original_segment.random_index
+    current_segment.element_index = original_segment.element_index
     return
 
 
@@ -225,17 +228,18 @@ class UTMBUILDER_OT_add_floor(bpy.types.Operator):
             return {"CANCELLED"}
         _, building = resolved
 
+        if building.floors_collection is None:
+            self.report({"ERROR"}, "Floors collection not found")
+            return {"CANCELLED"}
+
         resolve_floor = resolve._resolve_floor(building)
         if resolve_floor[0] is None:
             new_floor = building.floors.add()
             new_floor.ID = 0
+            _create_floor_curves_collection(building, new_floor)
             return{"FINISHED"}
 
         floors, active_floor_index, _ = resolve_floor
-
-        if building.floors_collection is None:
-            self.report({"ERROR"}, "Floors collection not found")
-            return {"CANCELLED"}
 
         floors.add()
         floors.move(len(floors) - 1, active_floor_index + 1)
@@ -265,7 +269,7 @@ class UTMBUILDER_OT_remove_floor(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
 
-    new_source_floor : bpy.props.BoolProperty(default = False)
+    new_source_floor : bpy.props.BoolProperty(default = False, options = {'SKIP_SAVE'})
 
     def _clear_floor_curves(self, context, building, floor):
         if floor.curves_collection is None:
@@ -321,6 +325,9 @@ class UTMBUILDER_OT_remove_floor(bpy.types.Operator):
                 bpy.data.objects.remove(active_floor.instance_object, do_unlink=True)
 
         elif len(matching_floors) > 0:
+            if not self.new_source_floor:
+                self.report({"WARNING"}, "Floor is a source for linked floors. Floor not removed")
+                return {"CANCELLED"}
             if not self._new_source_floor(context, building, floors, active_floor, matching_floors):
                 self.report({"ERROR"}, "Could not make a linked floor the new source. Floor not removed")
                 return {"CANCELLED"}
@@ -335,8 +342,6 @@ class UTMBUILDER_OT_remove_floor(bpy.types.Operator):
         building.active_floor_index = min(active_floor_index, max(0, len(floors) - 1))
 
         _renumber_floors(building, floors)
-
-        self.new_source_floor = False
 
         context.view_layer.objects.active = base_object
         bpy.ops.utmbuilder.evaluate_building()
@@ -429,8 +434,13 @@ class UTMBUILDER_OT_reorder_floor(bpy.types.Operator):
         if floor.curves_collection is None or floors[neighbor_index].curves_collection is None:
             self.report({"ERROR"}, "Floor's curves collection not found")
             return {"CANCELLED"}
-        
-        if self.mode == 'UP':
+
+        neighbor = floors[neighbor_index]
+        if self.mode == 'UP' and neighbor.is_linked and neighbor.linked_ID == floor.ID:
+            self.report({"ERROR"}, "Source floor cannot be higher in the list than its linked floor")
+            return {"CANCELLED"}
+
+        elif self.mode == 'UP':
             floors.move(self.floor_index, self.floor_index + 1)
             moved_floor = floors[self.floor_index + 1]
             pushed_floor = floors[self.floor_index]
@@ -558,12 +568,13 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
             return {"CANCELLED"}
         floors, active_floor_index, source_floor = resolve_floor
 
+        source_index = active_floor_index
         if source_floor.is_linked == True:
             linked_ID = source_floor.linked_ID
             if linked_ID < 0 or linked_ID >= len(floors):
                 self.report({"ERROR"}, "Invalid linked floor reference")
                 return {"CANCELLED"}
-            source_floor = floors[linked_ID]
+            source_index = linked_ID
 
         curve_attributes_gn = find_node_group.link_gn_from_library("UTM.Builder_LinkFloor_GN")
         if curve_attributes_gn[0] == None:
@@ -574,13 +585,14 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
             self.report({"ERROR"}, "Floors collection not found")
             return {"CANCELLED"}
 
+        # floors.add() can relocate memory. source_floor assigned again after the add()
         floors.add()
-        floors.move(len(floors) - 1, active_floor_index + 1)
-        building.active_floor_index = active_floor_index + 1
-        new_floor = floors[building.active_floor_index]
+        source_floor = floors[source_index]
+        source_ID = source_floor.ID
+        new_floor = floors[len(floors) - 1]
         new_floor.ID = active_floor_index + 1
         new_floor.is_linked = True
-        new_floor.linked_ID = source_floor.ID
+        new_floor.linked_ID = source_ID
         new_floor.start_height = source_floor.start_height
         new_floor.total_height = source_floor.total_height
         new_floor.array = source_floor.array
@@ -603,6 +615,10 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
         curve_attributes.show_expanded = False
         new_floor.instance_object = instance_empty
 
+        # new_floor and source_floor may point to other floors after the move: do not use them below
+        floors.move(len(floors) - 1, active_floor_index + 1)
+        building.active_floor_index = active_floor_index + 1
+
         active_floor = floors[building.active_floor_index]
         gn_sockets._set_socket_value(curve_attributes, "floor_visibility", active_floor.floor_visibility)
 
@@ -611,9 +627,9 @@ class UTMBUILDER_OT_link_floor(bpy.types.Operator):
         #operators._calculate_floors_start_height(context, floors, False)
         #bpy.ops.utmbuilder.evaluate_building()
 
-        massage = "Created link fron floor " + str(source_floor.ID)
-        if source_floor.is_linked == True:
-            massage = "Selected floor is already linked! Created link from the original floor: #" + str(source_floor.ID)
+        massage = "Created link fron floor " + str(source_ID)
+        if source_index != active_floor_index:
+            massage = "Selected floor is already linked! Created link from the original floor: #" + str(source_ID)
         self.report({"INFO"}, massage)
 
         return{"FINISHED"}
@@ -642,6 +658,10 @@ class UTMBUILDER_OT_copy_floor(bpy.types.Operator):
             self.report({"ERROR"}, "No building found")
             return {"CANCELLED"}
         _, building = resolved
+
+        if building.floors_collection is None:
+            self.report({"WARNING"}, "Floors collection not found")
+            return {"CANCELLED"}
 
         resolve_floor = resolve._resolve_floor(building, self.floor_index)
         if resolve_floor[0] is None:
@@ -677,13 +697,11 @@ class UTMBUILDER_OT_copy_floor(bpy.types.Operator):
                 self.report({"INFO"}, "Floor has no curves to copy")
 
         else:
-            if building.floors_collection is None:
-                self.report({"ERROR"}, "Floors collection not found")
-                return {"CANCELLED"}
-            building.floors.add()
+            floors.add()
             floors.move(len(floors) - 1, self.floor_index + 1)
             building.active_floor_index = self.floor_index + 1
-            new_floor = floors[building.active_floor_index]
+            current_floor = floors[self.floor_index]
+            new_floor = floors[self.floor_index + 1]
 
             new_floor.ID = building.active_floor_index
             new_floor.curves_collection = bpy.data.collections.new(building.name + "_Floor" + str(new_floor.ID))
@@ -806,6 +824,12 @@ class UTMBUILDER_OT_add_curve_object(bpy.types.Operator):
             self.report({"ERROR"}, "No floors")
             return {"CANCELLED"}
         floors, active_floor_index, floor = resolve_floor
+        if floor.curves_collection is None:
+            self.report({"ERROR"}, "Floor's curves collection not found")
+            return {"CANCELLED"}
+        if not resolve._is_in_view_layer(context, floor.curves_collection):
+            self.report({"ERROR"}, "Floor collection is excluded from the view layer")
+            return {"CANCELLED"}
 
         wm = context.window_manager    
         if self.mode == 'CREATE':
@@ -945,6 +969,9 @@ class UTMBUILDER_OT_replace_curve_object(bpy.types.Operator):
             self.report({"ERROR"}, "No floors")
             return {"CANCELLED"}
         _, _, floor = resolve_floor
+        if floor.curves_collection is None:
+            self.report({"ERROR"}, "Floor's curves collection not found")
+            return {"CANCELLED"}
 
         resolve_curve = resolve._resolve_curve(floor, self.curve_index)
         if resolve_curve[0] is None:
@@ -1093,24 +1120,15 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
         
         if self.mode == 'CURRENTCURVE':
             self._set_cruve_location_z(context, active_curve, curves_with_objects, active_floor)
-            operators._calculate_floors_start_height(context, floors, False)
 
         if self.mode == 'CURRENTCURVEUP':
             self._set_cruve_location_z(context, active_curve, curves_with_objects, active_floor, True)
-            operators._calculate_floors_start_height(context, floors, False)
 
         if self.mode == 'FLATTENFLOOR':
             for curve in curves_with_objects:
                 curve.curve_object.location.z = active_floor.start_height
 
-        if len(curves_with_objects) > 0:
-            curves_sorted = sorted(curves_with_objects, key=lambda c: c.curve_object.location.z)
-            min_curve_position = curves_sorted[0].curve_object.location.z
-            max_curve_position = curves_sorted[-1].curve_object.location.z
-            max_curve_height = curves_sorted[-1].height
-            z_diff = max_curve_position + max_curve_height - min_curve_position
-            active_floor.maximum_height = z_diff
-            active_floor.total_height = z_diff * active_floor.array
+        operators._calculate_floors_start_height(context, floors, False)
 
         return{"FINISHED"}
     
@@ -1230,6 +1248,9 @@ class UTMBUILDER_OT_copy_curve(bpy.types.Operator):
             self.report({"ERROR"}, "No floors")
             return {"CANCELLED"}
         _, _, active_floor = resolve_floor
+        if active_floor.curves_collection is None:
+            self.report({"ERROR"}, "Floor's curves collection not found")
+            return {"CANCELLED"}
         curves = active_floor.curves
 
         if self.curve_index < 0 or self.curve_index >= len(curves):
@@ -1241,7 +1262,7 @@ class UTMBUILDER_OT_copy_curve(bpy.types.Operator):
             self.report({"ERROR"}, "Curve has no object to copy")
             return {"CANCELLED"}
 
-        _copy_curve_to_floor(source_curve, active_floor, same_floor=True)
+        _copy_curve_to_floor(active_floor, self.curve_index, active_floor, same_floor=True)
         insert_at = self.curve_index + 1
         curves.move(len(curves) - 1, insert_at)
         active_floor.active_curve_index = insert_at
@@ -2320,7 +2341,7 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
         original_element = selected_elements.pop(0)
         for element in selected_elements:
             element.is_empty = original_element.is_empty if self._before['is_empty'] != original_element.is_empty else element.is_empty
-            element.empty_bounds = original_element.empty_bounds if self._before['empty_bounds'] != original_element.empty_bounds else element.empty_bounds
+            element.empty_bounds = original_element.empty_bounds if self._before['empty_bounds'] != tuple(original_element.empty_bounds) else element.empty_bounds
             element.correct_uv = original_element.correct_uv if self._before['correct_uv'] != original_element.correct_uv else element.correct_uv
             element.up_stretched = original_element.up_stretched if self._before['up_stretched'] != original_element.up_stretched else element.up_stretched
         self.element_index = -1
@@ -2364,6 +2385,7 @@ class UTMBUILDER_OT_elements_settings(bpy.types.Operator):
         CURVE_ELEMENTS_SOCKETS = tuple(k for k in gn_sockets.CURVE_ELEMENTS_SOCKETS
                                        if k not in ("object", "element_type"))
         self._before = {name: getattr(element, name) for name in CURVE_ELEMENTS_SOCKETS}
+        self._before['empty_bounds'] = tuple(element.empty_bounds)
         title = building.name + ", Floor " + str(active_floor.ID) + ", Curve " + str(active_curve.ID) + ", " + self.element_type + ", all selected elements"
         return context.window_manager.invoke_props_dialog(self, title = title)
 

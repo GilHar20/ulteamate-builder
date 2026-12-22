@@ -49,6 +49,17 @@ def _is_selectable(context, obj):
         return False
 
 
+def _is_in_view_layer(context, collection):
+    """False when the collection, or one it sits in, is unticked in the Outliner."""
+    layer_collections = [context.view_layer.layer_collection]
+    while layer_collections:
+        layer_collection = layer_collections.pop()
+        if layer_collection.collection == collection and not layer_collection.exclude:
+            return True
+        layer_collections.extend(layer_collection.children)
+    return False
+
+
 def _resolve_floor(building, index=None):
     """Return (floors, index, floor). index defaults to the active floor; (None, None, None) if empty or out of range."""
     floors = building.floors

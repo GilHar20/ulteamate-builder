@@ -15,6 +15,11 @@ from . import operators
 
 
 
+# Returned for a socket that does not exist, to tell it apart from an empty one (None)
+_MISSING = object()
+
+_UTM_MODIFIERS = ("Construct_GN", "CurveAttributes_GN", "CurveElements_GN", "ElementID_GN", "LinkFloor_GN")
+
 _FLOOR_ID_FROM_NAME = re.compile(r"_Floor(\d+)(?:_|$)")
 _CURVE_ATTRIBUTE_FIELDS = (
     ("Socket_10", "main_inset"),
@@ -37,6 +42,11 @@ _CURVE_ELEMENT_GROUPS = (
 _CURVE_ELEMENT_GROUP_NAMES = frozenset(name for name, _ in _CURVE_ELEMENT_GROUPS)
 
 
+def _set_or_log(pg, prop_name, value, label, failures):
+    if value is _MISSING or not gn_sockets.set_pg_property(pg, prop_name, value):
+        failures.append(f"{label}: {prop_name} not found")
+
+
 def _prepare_curve_element_groups(curve):
     """Reset nested UTMBUILDER_PG_utm_elements_group pointers on a curve."""
     for group_attr, type_name in _CURVE_ELEMENT_GROUPS:
@@ -48,11 +58,6 @@ def _prepare_curve_element_groups(curve):
         group.active_element_index = 0
 
 
-def _set_or_log(pg, prop_name, value, label, failures):
-    if not gn_sockets.set_pg_property(pg, prop_name, value):
-        failures.append(f"{label}: {prop_name} not found")
-
-
 def _sync_curve_from_modifiers(curve, curve_obj, failures):
     curve_label = f"Floor {curve.floor_ID} / Curve {curve.ID}"
     _prepare_curve_element_groups(curve)
@@ -60,6 +65,8 @@ def _sync_curve_from_modifiers(curve, curve_obj, failures):
     curve.active_segment_index = 0
 
     segment_settings = []
+    # Modifiers are ordered main elements first, then corner elements. The socket switches the type
+    element_type = "main_elements"
 
     for modifier in curve_obj.modifiers:
         if modifier.type != "NODES":
@@ -67,7 +74,9 @@ def _sync_curve_from_modifiers(curve, curve_obj, failures):
 
         if gn_sockets._is_kind(modifier, "CurveAttributes_GN"):
             for _socket_id, field_name in _CURVE_ATTRIBUTE_FIELDS:
-                value = gn_sockets._get_socket_value(modifier, field_name)
+                value = gn_sockets._get_socket_value(modifier, field_name, default=_MISSING)
+                if value is None:
+                    continue
                 _set_or_log(curve, field_name, value, curve_label, failures)
 
             curve_id = gn_sockets._get_socket_value(modifier, "ID")
@@ -75,8 +84,14 @@ def _sync_curve_from_modifiers(curve, curve_obj, failures):
                 curve.ID = curve_id
 
         elif gn_sockets._is_kind(modifier, "CurveElements_GN"):
-            element_type = gn_sockets._get_socket_value(modifier, "element_type")
-            if element_type not in _CURVE_ELEMENT_GROUP_NAMES:
+            socket_element_type = gn_sockets._get_socket_value(modifier, "element_type")
+            if socket_element_type in _CURVE_ELEMENT_GROUP_NAMES:
+                element_type = socket_element_type
+            else:
+                failures.append(f"{curve_label} / {modifier.name}: element type not found, used {element_type}")
+            element_object = gn_sockets._get_socket_value(modifier, "object")
+            if element_object is None and not gn_sockets._get_socket_value(modifier, "is_empty"):
+                failures.append(f"{curve_label} / {modifier.name}: object not found, element skipped")
                 continue
             elements = getattr(curve, element_type)
             if elements is None:
@@ -86,7 +101,7 @@ def _sync_curve_from_modifiers(curve, curve_obj, failures):
             element.ID = len(elements.objects) - 1
             element.element_type = element_type
             element.host_curve = curve_obj
-            element.object = gn_sockets._get_socket_value(modifier, "object")
+            element.object = element_object
             element_label = f"{curve_label} / {element_type} {element.ID}"
             for prop_name in ("is_empty", "empty_bounds", "up_stretched", "correct_uv"):
                 value = gn_sockets._get_socket_value(modifier, prop_name)
@@ -233,6 +248,17 @@ def _find_floors_collection(base_object, construct_modifier):
     return None, False
 
 
+def _find_modifier_without_node_group(objects):
+    """Return (object, modifier) for the first ULTEAMMATE modifier whose node group is missing, else (None, None)."""
+    for obj in objects:
+        for modifier in obj.modifiers:
+            if not any(gn_sockets._is_kind(modifier, marker) for marker in _UTM_MODIFIERS):
+                continue
+            if modifier.node_group is None or modifier.node_group.is_missing:
+                return obj, modifier
+    return None, None
+
+
 class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
     bl_idname = "utmbuilder.sync_from_modifier_stack"
     bl_label = "Sync from modifier stack"
@@ -252,12 +278,24 @@ class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
             self.report({"ERROR"}, "Object does not have construct modifier!")
             return {"CANCELLED"}
 
+        obj, modifier = _find_modifier_without_node_group([base_object])
+        if modifier is not None:
+            self.report({"ERROR"}, f"{obj.name} / {modifier.name}: node group is missing. Cannot sync")
+            return {"CANCELLED"}
+
         building = base_object.utm_building
         building_collection = None
         floors_collection, restored = _find_floors_collection(base_object, construct_modifier)
         if floors_collection is None:
             self.report({"ERROR"}, "Floors collection is missing! Cannot proceed")
             return {"CANCELLED"}
+
+        # Check every modifier first, so a missing node group stops Sync before the floors are cleared
+        obj, modifier = _find_modifier_without_node_group(floors_collection.all_objects)
+        if modifier is not None:
+            self.report({"ERROR"}, f"{obj.name} / {modifier.name}: node group is missing. Cannot sync")
+            return {"CANCELLED"}
+
         if restored:
             gn_sockets._set_socket_value(construct_modifier, "floors_collection", floors_collection)
             self.report({"INFO"}, f"Floors collection was empty, restored {floors_collection.name}")
@@ -317,6 +355,9 @@ class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
             floor.is_linked = False
             floor.instance_object = None
             floor.array = _floor_array_from_collection(curves_collection)
+            attributes_modifier = _first_curve_attributes_modifier(curves_collection)
+            if attributes_modifier is not None and gn_sockets._get_socket_value(attributes_modifier, "array") is None:
+                failures.append(f"Floor {floor_index}: array not found")
             floor.floor_visibility = _floor_visibility_from_collection(curves_collection)
 
             for curve_index, curve_obj in enumerate(curve_objects):
@@ -332,6 +373,7 @@ class UTMBUILDER_OT_sync_from_modifier_stack(bpy.types.Operator):
 
         building.active_floor_index = 0
 
+        context.view_layer.objects.active = base_object
         bpy.ops.utmbuilder.evaluate_building()
 
         if failures:

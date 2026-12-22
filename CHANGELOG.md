@@ -1,3 +1,31 @@
+## Version 1.1.1
+
+### Changes
+* **Sync** checks every ULTEAMMATE modifier first. If one is missing its node group, it stops and names it, without changing the building.
+* **Sync** skips elements that have no object and lists them in the popup. Empty elements are kept.
+* **Sync** keeps elements whose type can't be read, as main elements, and lists them in the popup. It also reports a missing floor array value.
+* Refreshing a building makes its elements collection again if it was deleted.
+* Refreshing a building stops with a message if a node group can't be found, instead of clearing the curves' modifiers.
+
+### Fixes
+* Fixed buildings coming out empty on other computers, because the bundled asset library linked to a folder outside the addon.
+* Fixed Blender crashing when linking a floor.
+* Fixed linked floors losing or changing their source floor after adding, copying, removing or reordering floors.
+* Fixed being able to move a source floor above a floor that is linked to it.
+* Fixed floors not moving to their new height after the floors below them changed.
+* Fixed **Remove Floor** ignoring the "new source floor" button. A source floor is now removed only when the button is on.
+* Fixed **Stack Current Floor** and curve snapping storing the wrong floor height.
+* Fixed **Live Edit** picking the wrong segment.
+* Fixed batch element settings not copying Empty Bounds.
+* Fixed **Sync** listing empty material slots as missing values.
+* Fixed an error at the end of **Sync** when a curve was not parented to the building.
+* Fixed an error when adding a curve after removing every floor.
+* Fixed errors when adding, copying, replacing or removing a curve on a floor whose collection was deleted.
+* Fixed an error when adding a curve to a floor whose collection is excluded from the view layer.
+
+<br>
+<br>
+
 ## Version 1.1.0
 
 ### Changes

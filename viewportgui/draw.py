@@ -79,14 +79,14 @@ def get_selected_segment_indices():
 
     selected = []
     flat_index = 0
-    for si, spline in enumerate(curve_data.splines):
+    for spline in curve_data.splines:
         if spline.type == 'BEZIER':
             points = spline.bezier_points
             for i, point in enumerate(points):
                 if not spline.use_cyclic_u and (i == len(points) - 1):
                     continue
                 if point.select_control_point:
-                    selected.append(i + si)
+                    selected.append(flat_index)
                 flat_index += 1
         else:
             points = spline.points
@@ -94,7 +94,7 @@ def get_selected_segment_indices():
                 if not spline.use_cyclic_u and (i == len(points) - 1):
                     continue
                 if point.select:
-                    selected.append(i + si)
+                    selected.append(flat_index)
                 flat_index += 1
     return selected
 
