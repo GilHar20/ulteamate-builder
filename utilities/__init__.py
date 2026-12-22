@@ -1,3 +1,8 @@
+'''
+Registers the add-on preferences and the asset library operators, and syncs the library path on load.
+'''
+
+
 import bpy
 
 

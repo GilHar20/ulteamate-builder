@@ -1,11 +1,14 @@
+'''
+Registers the floating elements panel in the 3D Viewport.
+'''
+
+
 import bpy
-from . import draw, operators, thumbnail_render, ui
+from . import operators
 
 
 classes = [
-    thumbnail_render.UTMBUILDER_OT_render_selected_thumbnail,
     operators.UTMBUILDER_OT_viewport_panel,
-    #ui.UTMBUILDER_PT_thumbnail_panel
 ]
 
 

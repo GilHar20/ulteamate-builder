@@ -1,3 +1,9 @@
+'''
+Draws the floating elements panel and the segment labels in the 3D Viewport,
+and holds the helper that assigns an element to the selected segments.
+'''
+
+
 import bpy
 import gpu
 import blf

@@ -1,3 +1,10 @@
+'''
+Building-level operators: generate, evaluate, remove and select a building, and building settings.
+Also holds the shared helpers that recalculate floor heights and match segments to curve splines,
+and the depsgraph handler that keeps segments in sync when a curve is edited.
+'''
+
+
 import bpy
 import mathutils
 from mathutils.geometry import interpolate_bezier
@@ -99,7 +106,7 @@ def _sync_segments_to_curves(curve):
             count = len(spline.points)
 
         if count <= 1:
-            return
+            continue
         
         segment_count = count if spline.use_cyclic_u else max(count - 1, 0)
         total_points += segment_count        
@@ -109,6 +116,7 @@ def _sync_segments_to_curves(curve):
         for point_index in range(segment_count):
             if total <= 0 or point_index >= len(cumulative):
                 factor = 0.0
+                length = 0.0
             else:
                 length = cumulative[point_index]
                 factor = cumulative[point_index] / total
@@ -200,6 +208,11 @@ def _calculate_floors_start_height(context, floors, stacked):
             all_curves_collections = [floor.curves_collection for floor in floors]
             link_modifier = gn_sockets.link_floor_modifier(floor.instance_object)
             curves_collection = gn_sockets._get_socket_value(link_modifier, "curves_collection")
+
+            # Empty, LinkFloor modifier or source collection missing: keep the floor's height so floors above stay in place
+            if link_modifier is None or curves_collection is None or curves_collection not in all_curves_collections:
+                accumulated_height += floor.total_height
+                continue
 
             matching_index = all_curves_collections.index(curves_collection)
             source_floor = floors[matching_index]
@@ -308,6 +321,11 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
             return {"CANCELLED"}
         base_object, building = resolved
 
+        construct_modifier = gn_sockets.construct_modifier(base_object)
+        if construct_modifier is None:
+            self.report({"ERROR"}, "Construct modifier not found")
+            return {"CANCELLED"}
+
         _toggle_editmode = False
         if context.mode == 'EDIT_CURVE':
             bpy.ops.object.editmode_toggle()
@@ -315,7 +333,6 @@ class UTMBUILDER_OT_evaluate_building(bpy.types.Operator):
 
         old_active_floor = building.active_floor_index
 
-        construct_modifier = gn_sockets.construct_modifier(base_object)
         gn_sockets._set_socket_value(construct_modifier, "floors_collection", building.floors_collection)
 
         resolve_floor = resolve._resolve_floor(building)

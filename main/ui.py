@@ -1,7 +1,11 @@
+'''
+Sidebar panels and UI lists for the ULTEAMMATE tab in the 3D Viewport.
+'''
+
+
 import bpy
 from .. import icons
 from .. utilities import resolve_building_object as resolve
-from .. utilities.preferences import UTMBUILDER_Preferences
 from .. utilities import asset_library_setup as asset_library
 from .. viewportgui.operators import UTMBUILDER_OT_viewport_panel
 
@@ -128,8 +132,6 @@ class UTMBUILDER_UL_segment_list(bpy.types.UIList):
 
 class UTMBUILDER_UL_element_list(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        elements_collection = data
-
         icon = 'CHECKBOX_HLT' if item.is_selected else 'CHECKBOX_DEHLT'
 
         row = layout.row(align = True)
@@ -171,10 +173,8 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
     bl_category = "ULTEAMMATE"
 
 
-    def _draw_asset_library_not_setup(self, context):
-        asset_library.sync_asset_library_exists_from_filepaths()
-        addon = context.preferences.addons.get(UTMBUILDER_Preferences.bl_idname)
-        return not addon.preferences.asset_library_exists
+    def _draw_asset_library_setup(self, context):
+        return not asset_library.asset_library_is_registered()
 
     def draw_header(self, context):
         layout = self.layout
@@ -192,7 +192,7 @@ class UTMBUILDER_PT_building_setup_panel(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
 
-        if self._draw_asset_library_not_setup(context):
+        if self._draw_asset_library_setup(context):
             lib_box = layout.box()
             lib_box.alert = True
             lib_box.label(text = "Asset library is not set up properly!", icon = 'ERROR')
@@ -243,8 +243,7 @@ class UTMBUILDER_PT_building_settings_panel(bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        addon = context.preferences.addons.get(UTMBUILDER_Preferences.bl_idname)
-        if not addon.preferences.asset_library_exists:
+        if not asset_library.asset_library_is_registered():
             return False
         resolved = resolve._resolve_building_object(context)
         if resolved is None:

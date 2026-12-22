@@ -4,6 +4,8 @@
 * Adding an element inserts it right after the selected element, instead of at the end of the list.
 * **Live Edit** button is disabled when it can't run, and its tooltip explains why (no floor or curve selected, linked floor, curve without an object, or no main elements).
 * The extension now declares its file access in the manifest: it copies the bundled asset library to a user folder.
+* **Sync** no longer stops when a modifier value is missing. It uses the default and lists every value it couldn't find in a popup.
+* **Sync** finds the floors collection by name when the Construct modifier's field is empty.
 
 ### Fixes
 * Fixed errors when opening floor, curve, segment or element settings after the list changed (stale or out-of-range selection).
@@ -14,9 +16,19 @@
 * Fixed errors when adding a second curve, or when a curve is missing its modifiers.
 * Fixed an error when selecting the curves of a linked floor whose source floor has no curves.
 * The panel and viewport overlay no longer error when no valid floor or curve is selected.
+* Fixed errors when a curve or element object is hidden or excluded from the view layer. The operation now stops with a warning.
+* Fixed removing a floor whose curves are hidden.
+* Fixed errors when a floor's collection or the floors collection was deleted.
+* Fixed errors when a ULTEAMMATE modifier was renamed or removed. Modifiers are now also found by their node group.
+* Fixed errors with curves that have no length.
+* Fixed the asset library path resetting while editing it in Preferences, and the panel not noticing a moved or deleted library.
+* Fixed linking node groups failing when the asset library contains a damaged .blend file.
+* Fixed batch element settings editing the active element instead of the first selected one, and copying every setting instead of only the changed ones.
+* Fixed changing a curve's height updating the maximum height of the wrong floor.
 
 ### Cleanup
 * Removed the outdated `build_release.py` from the package.
+* Removed the unused thumbnail tools from the package.
 
 <br>
 <br>

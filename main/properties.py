@@ -1,5 +1,11 @@
+'''
+PropertyGroups that store a building: building, floors, curves, segments and elements.
+Update callbacks write each change to the matching Geometry Nodes modifier socket.
+'''
+
+
 import bpy
-from . import operators
+from . import operators, properties_Operators
 from ..utilities import gn_sockets, resolve_building_object as resolve
 
 
@@ -396,7 +402,7 @@ class UTMBUILDER_PG_utm_curve(bpy.types.PropertyGroup):
         if modifier is not None:
             gn_sockets._set_socket_value(modifier, "height", self.height)
 
-        floor = resolve._resolve_floor(building)[2]
+        floor = resolve._resolve_floor(building, self.floor_ID)[2]
         if floor is None:
             return
         for curve_pg in floor.curves:
@@ -658,7 +664,8 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         if self.is_linked:
             modifier = gn_sockets.link_floor_modifier(self.instance_object)
             gn_sockets._set_socket_value(modifier, "floor_visibility", self.floor_visibility)
-            self.instance_object.update_tag()
+            if self.instance_object is not None:
+                self.instance_object.update_tag()
             return
         for curve_pg in self.curves:
             if curve_pg.curve_object is None:
@@ -671,9 +678,10 @@ class UTMBUILDER_PG_utm_floor(bpy.types.PropertyGroup):
         return
     
     def _update_active_curve_index(self, context):
-        if len(self.curves) == 0:
+        curve = resolve._item_at(self.curves, self.active_curve_index)
+        if curve is None:
             return
-        bpy.ops.utmbuilder.select_curve_object(curve_index = self.active_curve_index)
+        properties_Operators._select_curve_object(context, curve.curve_object)
 
     ID : bpy.props.IntProperty(
         name = "Floor ID",

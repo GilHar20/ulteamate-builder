@@ -34,4 +34,7 @@ paths_exclude_pattern = [
   "*~",
   ".DS_Store",
   "Thumbs.db",
+  # Not shipped yet (thumbnail tools)
+  "/viewportgui/thumbnail_render.py",
+  "/viewportgui/ui.py",
 ]

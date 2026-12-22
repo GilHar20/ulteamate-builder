@@ -1,3 +1,9 @@
+'''
+Asset library setup: copies the bundled .blend files to a user folder,
+registers it under Preferences > File Paths, and checks whether it is registered.
+'''
+
+
 import bpy
 import os
 import shutil
@@ -156,6 +162,13 @@ def _apply_prefs_path_from_registered_library(lib_path):
     prefs.asset_library_path = lib_path
 
 
+def asset_library_is_registered():
+    lib = _find_filepaths_asset_library(FILEPATHS_ASSET_LIBRARY_NAME)
+    if lib is None or not lib.enabled:
+        return False
+    return os.path.isdir(_normalize_directory(lib.path))
+
+
 def sync_asset_library_exists_from_filepaths():
     prefs = _addon_preferences()
     if prefs is None:
@@ -163,13 +176,11 @@ def sync_asset_library_exists_from_filepaths():
     ensure_default_asset_library_path_pref()
     lib = _find_filepaths_asset_library(FILEPATHS_ASSET_LIBRARY_NAME)
     if lib is None or not lib.enabled:
-        prefs.asset_library_exists = False
         return
     path = _normalize_directory(lib.path)
     if not os.path.isdir(path):
         return
     _apply_prefs_path_from_registered_library(path)
-    prefs.asset_library_exists = True
 
 
 def register_asset_library_in_filepaths():
@@ -230,8 +241,6 @@ class UTMBUILDER_OT_setup_asset_library(bpy.types.Operator):
             self.report({"ERROR"}, err)
             return {"CANCELLED"}
         prefs = _addon_preferences()
-        if prefs is not None:
-            prefs.asset_library_exists = True
         directory = resolve_asset_library_directory(prefs)
         self.report(
             {"INFO"},

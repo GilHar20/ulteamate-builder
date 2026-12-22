@@ -1,3 +1,8 @@
+'''
+Modal operator that toggles the floating elements panel and handles its mouse input.
+'''
+
+
 import bpy
 from . import draw
 from ..utilities import resolve_building_object as resolve
@@ -42,6 +47,8 @@ class UTMBUILDER_OT_viewport_panel(bpy.types.Operator):
             return None, "Active floor has no valid curve"
         if curve.curve_object is None:
             return None, "Active curve has no curve object"
+        if not resolve._is_selectable(context, curve.curve_object):
+            return None, "Active curve is hidden or excluded from the view layer"
         if len(curve.main_elements.objects) == 0:
             return None, "Active curve has no main elements"
         return curve, None

@@ -1,3 +1,8 @@
+'''
+Add-on preferences: the asset library path and its setup buttons.
+'''
+
+
 import bpy
 from . import asset_library_setup as asset_library
 
@@ -16,19 +21,13 @@ class UTMBUILDER_Preferences(bpy.types.AddonPreferences):
         default = "",
     )
 
-    asset_library_exists : bpy.props.BoolProperty(
-        name = "Asset Library Exists",
-        description = "Whether the asset library exists",
-        default = False,
-    )
 
     def draw(self, context):
-        asset_library.sync_asset_library_exists_from_filepaths()
         
         layout = self.layout
         box = layout.box()
 
-        if self.asset_library_exists:
+        if asset_library.asset_library_is_registered():
             box.label(text = "Asset library is set up correctly", icon = 'INFO')
             box.prop(self, "asset_library_path", text = "Asset library Path")
             box.operator("utmbuilder.setup_asset_library", text = "Update Asset Library", icon = "FILE_REFRESH")

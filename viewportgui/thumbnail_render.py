@@ -1,3 +1,9 @@
+'''
+Renders an element thumbnail from the 3D Viewport and packs it as an image.
+Not registered or shipped yet (excluded in blender_manifest.toml).
+'''
+
+
 from __future__ import annotations
 
 import math

@@ -1,3 +1,9 @@
+'''
+Safe lookups for the active building, floor, curve, segment and element.
+Each resolver returns None instead of raising when the list is empty or the index is out of range.
+'''
+
+
 def _item_at(collection, index):
     """Return collection[index], or None if index is out of range (negative indices are rejected)."""
     if 0 <= index < len(collection):
@@ -32,6 +38,15 @@ def _is_utm_building(obj):
     if building is None:
         return False
     return bool(getattr(building, "is_utm_building", False))
+
+
+def _is_selectable(context, obj):
+    if obj is None:
+        return False
+    try:
+        return obj.visible_get(view_layer = context.view_layer)
+    except (RuntimeError, ReferenceError):
+        return False
 
 
 def _resolve_floor(building, index=None):
