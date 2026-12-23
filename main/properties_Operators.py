@@ -1067,7 +1067,7 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
                 return {"FINISHED"}
             current_curve.location.z = snap_heights[min(higher)]
 
-        elif current_curve.location.z == floor.start_height and not up:
+        elif current_z <= round(floor.start_height, 2):
             self.report({"INFO"}, "Curve is already the lowest in the floor")
             return {"FINISHED"}
         else:
@@ -1128,7 +1128,10 @@ class UTMBUILDER_OT_stack_curve_object(bpy.types.Operator):
             for curve in curves_with_objects:
                 curve.curve_object.location.z = active_floor.start_height
 
-        operators._calculate_floors_start_height(context, floors, False)
+        bottom = min(c.curve_object.location.z for c in curves_with_objects)
+        top = max(c.curve_object.location.z + c.height for c in curves_with_objects)
+        active_floor.maximum_height = top - bottom
+        active_floor.total_height = active_floor.maximum_height * active_floor.array
 
         return{"FINISHED"}
     
