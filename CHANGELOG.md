@@ -1,3 +1,11 @@
+## Version 1.1.2
+
+### Fixes
+* Fixed bug in the miter correction being applied on splines rather than actual endpoints.
+
+<br>
+<br>
+
 ## Version 1.1.1
 
 ### Changes
